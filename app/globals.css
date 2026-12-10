@@ -1,0 +1,566 @@
+@import "tailwindcss";
+
+/*
+ * HeatmapSEO design tokens.
+ *
+ * Components only use semantic names (bg-surface, text-fg-muted, border-border...),
+ * never raw hex. Each theme sets the raw values below; Tailwind maps them to classes
+ * through @theme inline, so switching theme is just swapping these variables.
+ */
+
+/* Dark mode is class/attribute driven (set by next-themes on <html>). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #ffffff;              /* the page */
+  --surface: #ffffff;         /* cards */
+  --surface-2: #fafafa;       /* inset panels inside cards, preview panels */
+  --sidebar: #f5f5f5;         /* the landing page's grey bands */
+  --hover: #f3f3f1;
+  --selected: #ececea;
+  --chip: #f3f3f1;
+  --track: #e4e4e0;           /* inactive bars, progress tracks */
+
+  /* Lines */
+  --border: rgb(61 61 61 / 0.13);
+  --border-strong: #d1d5db;
+  --line: rgb(61 61 61 / 0.08);       /* the faintest rule: sidebar edge, rows inside a card */
+  --dash: rgb(61 61 61 / 0.2);
+  --grid-line: rgb(61 61 61 / 0.05);
+
+  /* Text */
+  --fg: #3d3d3d;
+  --fg-strong: #232323;
+  --fg-muted: #5c5c5c;
+  --fg-subtle: #7f7f7f;
+  --icon: #a6a6a6;
+
+  /* Brand */
+  --accent: #ff5a1f;
+  --accent-strong: #ec4a10;   /* orange text on a light ground */
+  --accent-fg: #ffffff;
+  --accent-soft: #ffede5;
+  --accent-glow: #ffb38f;
+
+  /* Inverted (tooltips, avatars, selected chips) */
+  --inverse: #232323;
+  --inverse-fg: #ffffff;
+
+  /* Rank scale for heatmap pins */
+  --rank-top: #141414;        /* 1-3 */
+  --rank-top-fg: #ffffff;
+  --rank-mid: #ff5a1f;        /* 4-10 */
+  --rank-mid-fg: #ffffff;
+  --rank-low: #ffc7ae;        /* 11-20 */
+  --rank-low-fg: #7a2a0b;
+  --rank-none: #ffffff;       /* 20+ / not found */
+  --rank-none-fg: #5e5e58;
+
+  /* Map */
+  --map-land: #f3f2ee;
+  --map-road: #e6e4de;
+  --map-street: #eceae5;
+  --map-water: #d8e5ea;
+  --map-park: #e9eee6;
+
+
+  /* Continuous rank scale: 8 stops at ranks 1, 3, 5, 7, 10, 15, 20, 50. Pins mix between neighbours. */
+  --rank-s1: #0d9353; --rank-s1-fg: #ffffff;
+  --rank-s2: #4fb548; --rank-s2-fg: #06270d;
+  --rank-s3: #b5cc3c; --rank-s3-fg: #1f2a04;
+  --rank-s4: #f0c22e; --rank-s4-fg: #3a2a00;
+  --rank-s5: #f39130; --rank-s5-fg: #3b1a00;
+  --rank-s6: #e85a3a; --rank-s6-fg: #ffffff;
+  --rank-s7: #d2333f; --rank-s7-fg: #ffffff;
+  --rank-s8: #8f1f33; --rank-s8-fg: #ffffff;
+  --pin-ring: #ffffff;
+  --glow-opacity: 0.46;
+
+  /* Status */
+  --good: #0d9353;
+  --good-soft: #e3f4ea;
+  --bad: #d2333f;
+  --bad-soft: #fbe9ea;
+  --warn: #9a6400;
+  --star: #f5a623;
+  --rival: #2f6fed;           /* the competitor overlay: kept off the rank scale */
+  --rival-fg: #ffffff;
+  --warn-soft: #fdf3d8;
+
+  --map-label: #86867f;
+  --map-halo: #f3f2ee;
+  --map-building: #edece7;
+  --map-boundary: #d5d3cc;
+  --scrim: rgb(0 0 0 / 0.36);
+  --shadow-card: 0 2px 8px rgb(0 0 0 / 0.04);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.05), 0 19px 48px rgb(0 0 0 / 0.16);
+
+  --shadow-pin: 0 1px 3px rgb(0 0 0 / 0.12);
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+/* "Brand" palette: the same scale in ink → orange → peach, for reports that should match the app. */
+[data-palette="brand"] {
+  --rank-s1: #141414; --rank-s1-fg: #ffffff;
+  --rank-s2: #5c200a; --rank-s2-fg: #ffffff;
+  --rank-s3: #b83a0e; --rank-s3-fg: #ffffff;
+  --rank-s4: #ff5a1f; --rank-s4-fg: #ffffff;
+  --rank-s5: #ff8650; --rank-s5-fg: #3d1300;
+  --rank-s6: #ffb393; --rank-s6-fg: #5c200a;
+  --rank-s7: #ffd9c8; --rank-s7-fg: #7a2a0b;
+  --rank-s8: #fff0e9; --rank-s8-fg: #9a4a2a;
+}
+[data-theme="dark"] [data-palette="brand"] {
+  --rank-s1: #f5f5f2; --rank-s1-fg: #141414;
+  --rank-s2: #ffd3bf; --rank-s2-fg: #4a1a06;
+  --rank-s3: #ff9f75; --rank-s3-fg: #3d1300;
+  --rank-s4: #ff6a33; --rank-s4-fg: #ffffff;
+  --rank-s5: #cf4f1f; --rank-s5-fg: #ffffff;
+  --rank-s6: #94391a; --rank-s6-fg: #ffd3bf;
+  --rank-s7: #5c2a16; --rank-s7-fg: #ffc7ae;
+  --rank-s8: #3a1d12; --rank-s8-fg: #c98a70;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0c0d0e;
+  --surface: #17181a;
+  --surface-2: #1b1c1f;
+  --sidebar: #121315;
+  --hover: #1e1f22;
+  --selected: #26272b;
+  --chip: #1e1f22;
+  --track: #2c2d31;
+
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.14);
+  --line: rgb(255 255 255 / 0.08);
+  --dash: rgb(255 255 255 / 0.16);
+  --grid-line: rgb(255 255 255 / 0.04);
+
+  --fg: #e6e6e3;
+  --fg-strong: #fafaf9;
+  --fg-muted: #c2c2bf;
+  --fg-subtle: #a0a09d;
+  --icon: #77777a;
+
+  --accent: #ff5a1f;
+  --accent-strong: #ff7a47;
+  --accent-fg: #ffffff;
+  --accent-soft: rgb(255 90 31 / 0.14);
+  --accent-glow: #ffb38f;
+
+  --inverse: #e6e6e3;
+  --inverse-fg: #141414;
+
+  --rank-top: #ededea;
+  --rank-top-fg: #141414;
+  --rank-mid: #ff6a33;
+  --rank-mid-fg: #ffffff;
+  --rank-low: #5c2a16;
+  --rank-low-fg: #ffc7ae;
+  --rank-none: #232321;
+  --rank-none-fg: #b9b9b2;
+
+  --map-land: #191918;
+  --map-road: #2a2a27;
+  --map-street: #222220;
+  --map-water: #17202a;
+  --map-park: #1a221a;
+
+
+  --rank-s1: #2bd47f; --rank-s1-fg: #03210f;
+  --rank-s2: #7fdc5c; --rank-s2-fg: #0b2405;
+  --rank-s3: #d5e04e; --rank-s3-fg: #262b03;
+  --rank-s4: #ffcf4d; --rank-s4-fg: #3a2a00;
+  --rank-s5: #ff9d42; --rank-s5-fg: #3b1a00;
+  --rank-s6: #ff6b4d; --rank-s6-fg: #2e0a02;
+  --rank-s7: #f2495a; --rank-s7-fg: #ffffff;
+  --rank-s8: #a3243c; --rank-s8-fg: #ffffff;
+  --pin-ring: #0e0e0d;
+  --glow-opacity: 0.58;
+
+  --good: #2bd47f;
+  --good-soft: rgb(43 212 127 / 0.13);
+  --bad: #f2495a;
+  --bad-soft: rgb(242 73 90 / 0.14);
+  --warn: #ffcf4d;
+  --star: #ffc94d;
+  --rival: #5b8cff;
+  --rival-fg: #0b1530;
+  --warn-soft: rgb(255 207 77 / 0.12);
+
+  --map-label: #6e6e68;
+  --map-halo: #191918;
+  --map-building: #1e1e1c;
+  --map-boundary: #34342f;
+  --scrim: rgb(0 0 0 / 0.5);
+  --shadow-card: 0 2px 8px rgb(0 0 0 / 0.3);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 19px 48px rgb(0 0 0 / 0.5);
+
+  --shadow-pin: 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-sidebar: var(--sidebar);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-chip: var(--chip);
+  --color-track: var(--track);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-line: var(--line);
+  --color-dash: var(--dash);
+  --color-fg: var(--fg);
+  --color-fg-strong: var(--fg-strong);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-icon: var(--icon);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-inverse: var(--inverse);
+  --color-inverse-fg: var(--inverse-fg);
+  --color-rank-top: var(--rank-top);
+  --color-rank-top-fg: var(--rank-top-fg);
+  --color-rank-mid: var(--rank-mid);
+  --color-rank-mid-fg: var(--rank-mid-fg);
+  --color-rank-low: var(--rank-low);
+  --color-rank-low-fg: var(--rank-low-fg);
+  --color-rank-none: var(--rank-none);
+  --color-rank-none-fg: var(--rank-none-fg);
+  --color-map-land: var(--map-land);
+  --color-map-road: var(--map-road);
+  --color-map-street: var(--map-street);
+  --color-map-water: var(--map-water);
+  --color-map-park: var(--map-park);
+
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-rival: var(--rival);
+  --color-rival-fg: var(--rival-fg);
+  --color-star: var(--star);
+  --color-scrim: var(--scrim);
+  --color-pin-ring: var(--pin-ring);
+
+  --shadow-pin: var(--shadow-pin);
+  --shadow-float: var(--shadow-float);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-card: var(--shadow-card);
+
+  /* Body text is Inter Tight, headings are Geist: the landing page's set. Numbers (font-mono) use the body
+     font with even-width digits; only code, keys and DNS records (font-code) are monospace. */
+  --font-sans: var(--font-inter-tight), var(--font-geist-sans), system-ui, sans-serif;
+  --font-head: var(--font-geist-sans), var(--font-inter-tight), system-ui, sans-serif;
+  --font-mono: var(--font-inter-tight), var(--font-geist-sans), system-ui, sans-serif;
+  --font-code: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@theme {
+  /* Type scale. Numbers and data always use font-mono (the body font, even-width digits). */
+  --text-micro: 0.6875rem;           /* 11px: tags, tooltips */
+  --text-caption: 0.78125rem;        /* 12.5px: meta, legends */
+  --text-small: 0.84375rem;          /* 13.5px: secondary text */
+  --text-body: 0.9375rem;            /* 15px: default */
+  --text-nav: 0.9375rem;             /* 15px: nav, card titles */
+  --text-lead: 0.9375rem;            /* 15px: page intro */
+  --text-title: 1.0625rem;           /* 17px: item titles */
+  --text-title--letter-spacing: -0.01em;
+  --text-h2: 1.375rem;               /* 22px: section headings */
+  --text-h2--letter-spacing: -0.02em;
+  --text-stat: 1.625rem;             /* 26px: secondary numbers */
+  --text-stat--letter-spacing: -0.02em;
+  --text-display: 2.5rem;            /* 40px: page titles */
+  --text-display--line-height: 1.1;
+  --text-display--letter-spacing: -0.03em;
+  --text-metric: 3.5rem;             /* 56px: hero metric */
+  --text-metric--line-height: 1;
+  --text-metric--letter-spacing: -0.04em;
+
+  --radius-card: 16px;
+  --radius-inset: 12px;
+  --radius-hero: 24px;               /* the one big card on a page */
+  --radius-btn: 10px;
+
+  /* The sidebar becomes a drawer below this width. */
+  --breakpoint-nav: 56.25rem;        /* 900px */
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+@layer base {
+  h1, h2, h3 {
+    font-family: var(--font-head);
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Big type set in the heading face wherever it is used, heading tag or not. */
+.text-display, .text-metric, .text-h2 { font-family: var(--font-head); }
+
+/* ───────────── Buttons ─────────────
+ * The landing page's shape at app size: 10px corners, never pills.
+ * Orange is the page's main action; everything else is the outline button.
+ */
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: inset 0 0 22px var(--accent-glow);
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+.btn-primary:hover { filter: brightness(1.05); }
+.btn-outline {
+  background: linear-gradient(var(--surface), var(--surface-2));
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+  color: var(--fg);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.btn-outline:hover { border-color: var(--icon); }
+.btn-primary:active, .btn-outline:active { transform: scale(0.98); }
+.btn-primary:disabled, .btn-outline:disabled { transform: none; filter: none; }
+
+/* A preview panel: light grey with faint grid lines, like the landing page's feature cards. */
+.lined {
+  position: relative;
+  isolation: isolate;
+  background: var(--surface-2);
+}
+.lined::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* Centred, so the cells at the edges match on both sides; the last cell fades into the edge. */
+  background:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px) center / 32px 32px,
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px) center / 32px 32px;
+  --lined-fade: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent), linear-gradient(to bottom, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  -webkit-mask: var(--lined-fade);
+  -webkit-mask-composite: source-in;
+  mask: var(--lined-fade);
+  mask-composite: intersect;
+}
+/* A preview of what will be here: fades out toward the bottom. */
+.ghost {
+  -webkit-mask: linear-gradient(#000 35%, transparent 100%);
+  mask: linear-gradient(#000 35%, transparent 100%);
+}
+
+/* ───────────── Geo-grid pins ─────────────
+ * One pin look, used by the live map (plain DOM, see components/geogrid/grid-map.tsx),
+ * the React <RankPin>, thumbnails and legends. Colour comes in through --pin-bg / --pin-fg.
+ */
+.gg-pin {
+  width: var(--pin, 30px);
+  height: var(--pin, 30px);
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--pin-bg, var(--rank-none));
+  color: var(--pin-fg, var(--rank-none-fg));
+  font-family: var(--font-mono);
+  font-size: calc(var(--pin, 30px) * 0.41);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  box-shadow: 0 0 0 1.5px var(--pin-ring), var(--shadow-pin);
+  transition: transform 0.16s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.16s ease, background-color 0.25s ease, opacity 0.2s ease;
+  user-select: none;
+}
+button.gg-pin { cursor: pointer; }
+button.gg-pin:hover { transform: scale(1.12); }
+button.gg-pin:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+.gg-pin[data-len="3"] { font-size: calc(var(--pin, 30px) * 0.33); }
+/* #1: a second ring in the pin's own colour. */
+.gg-pin[data-first] { box-shadow: 0 0 0 1.5px var(--pin-ring), 0 0 0 3.5px var(--pin-bg), var(--shadow-pin); }
+.gg-pin[data-kind="none"] { box-shadow: inset 0 0 0 1px var(--border-strong), 0 0 0 1.5px var(--pin-ring); font-weight: 500; }
+.gg-pin[data-kind="pending"] {
+  --pin-bg: var(--fg-subtle);
+  width: calc(var(--pin, 30px) * 0.26);
+  height: calc(var(--pin, 30px) * 0.26);
+  min-width: 6px;
+  min-height: 6px;
+  box-shadow: 0 0 0 1.5px var(--pin-ring);
+  animation: gg-pulse 1.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.gg-pin[data-kind="error"] { --pin-bg: var(--surface); --pin-fg: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad), 0 0 0 1.5px var(--pin-ring); }
+/* Setup: a point that will be scanned, and one that was switched off. */
+.gg-pin[data-kind="dot"] {
+  --pin-bg: var(--accent);
+  width: calc(var(--pin, 30px) * 0.42);
+  height: calc(var(--pin, 30px) * 0.42);
+  min-width: 9px;
+  min-height: 9px;
+  box-shadow: 0 0 0 2px var(--pin-ring), var(--shadow-pin);
+}
+.gg-pin[data-kind="off"] {
+  --pin-bg: var(--surface);
+  width: calc(var(--pin, 30px) * 0.42);
+  height: calc(var(--pin, 30px) * 0.42);
+  min-width: 9px;
+  min-height: 9px;
+  box-shadow: inset 0 0 0 1.5px var(--fg-subtle), 0 0 0 2px var(--pin-ring);
+}
+.gg-pin[data-selected] { transform: scale(1.22); box-shadow: 0 0 0 2px var(--pin-ring), 0 0 0 4.5px var(--fg), var(--shadow-float); }
+.gg-pin[data-dim] { opacity: 0.28; }
+.gg-pin[data-pop] { animation: gg-pop 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+/* MapLibre positions the marker with its own transform, so hover/pop transforms go on the pin inside. */
+.gg-anchor { display: grid; place-items: center; }
+/* Competitor overlay: the other business's rank as a badge on the pin's lower-right corner. */
+.gg-sat {
+  --sat: max(16px, calc(var(--pin, 30px) * 0.66));
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: calc(var(--pin, 30px) * 0.22) calc(var(--pin, 30px) * 0.14);
+  min-width: var(--sat);
+  height: var(--sat);
+  padding: 0 2px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--rival);
+  color: var(--rival-fg);
+  font: 600 max(9px, calc(var(--sat) * 0.5))/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  box-shadow: 0 0 0 1.5px var(--pin-ring), var(--shadow-pin);
+  pointer-events: none;
+  z-index: 1;
+}
+.gg-sat[hidden] { display: none; }
+.gg-sat[data-len="3"] { font-size: max(8px, calc(var(--sat) * 0.4)); }
+.gg-sat[data-kind="none"] { background: var(--surface); color: var(--rival); box-shadow: inset 0 0 0 1.5px var(--rival), 0 0 0 1.5px var(--pin-ring); }
+.gg-anchor[data-selected] { z-index: 3 !important; }
+
+.gg-center {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--inverse);
+  color: var(--inverse-fg);
+  box-shadow: 0 0 0 2.5px var(--pin-ring), var(--shadow-float);
+}
+.gg-center[data-drag] { cursor: grab; width: 38px; height: 38px; }
+.gg-center[data-drag]:active { cursor: grabbing; }
+.gg-center[data-small] { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--pin-ring), var(--shadow-pin); pointer-events: none; }
+.gg-center[data-small] svg { display: none; }
+.gg-center[data-badge] { width: 18px; height: 18px; pointer-events: none; box-shadow: 0 0 0 2px var(--pin-ring), var(--shadow-pin); }
+.gg-center[data-badge] svg { width: 10px; height: 10px; }
+
+/* A labelled location that isn't a grid point (a competitor's address). */
+.gg-spot {
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--inverse);
+  color: var(--inverse-fg);
+  font: 600 11px/1.5 var(--font-sans);
+  box-shadow: 0 0 0 2px var(--pin-ring), var(--shadow-float);
+  pointer-events: none;
+}
+.gg-spot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: var(--inverse);
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 1px;
+}
+
+@keyframes gg-pop {
+  from { transform: scale(0.3); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes gg-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.9; }
+}
+@keyframes gg-fade-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.gg-fade-up { animation: gg-fade-up 0.18s ease-out both; }
+
+/* Skeleton bones: a soft light sweeps across while content loads. */
+@keyframes sk-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.sk {
+  background: linear-gradient(90deg, var(--chip) 0%, var(--chip) 35%, var(--surface-2) 50%, var(--chip) 65%, var(--chip) 100%);
+  background-size: 250% 100%;
+  animation: sk-sweep 1.4s ease-in-out infinite;
+}
+/* Running work: stripes that slide along a progress bar. */
+@keyframes run-stripes {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+.run-bar {
+  background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.22) 0 7px, transparent 7px 14px);
+  animation: run-stripes 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gg-pin, .gg-pin[data-pop], .gg-pin[data-kind="pending"], .gg-fade-up, .sk, .run-bar { animation: none; transition: none; }
+}
+
+/* MapLibre chrome, restyled to the tokens. */
+.gg-map { background: var(--map-land); }
+.gg-map .maplibregl-canvas { outline: none; }
+.gg-map .maplibregl-ctrl-attrib {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--fg-subtle);
+  font: 10px/1.6 var(--font-sans);
+  border-radius: 8px 0 0 0;
+  padding: 0 6px;
+}
+.gg-map .maplibregl-ctrl-attrib a { color: inherit; text-decoration: none; }
+.gg-map .maplibregl-ctrl-attrib-button { display: none; }
+.gg-map .maplibregl-marker { will-change: transform; }
+
+.scroll-quiet { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.scroll-none { scrollbar-width: none; }
+.scroll-none::-webkit-scrollbar { display: none; }
+
+/* The phone filter sheet slides up from the bottom. */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+.sheet-up { animation: sheet-up 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-up { animation: none; }
+}
+
+/* Numbers line up in columns: font-mono is the body font with even-width digits. */
+.font-mono { font-variant-numeric: tabular-nums; }

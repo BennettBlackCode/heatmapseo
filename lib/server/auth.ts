@@ -1,0 +1,137 @@
+/**
+ * Accounts: Better Auth on D1.
+ *
+ *   sign-in     email + password (verified email required), or Google when
+ *               GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are set
+ *   sessions    a cookie, checked against the `session` table
+ *   workspaces  Better Auth's organization plugin. Every user has one (made on
+ *               first visit, see ./tenant.ts ensureWorkspace); owners and admins
+ *               invite people by email, up to the plan's seats, and pending
+ *               invitations hold a seat. Users can't make extra workspaces:
+ *               each one would come with its own free scans.
+ *
+ * Built once per isolate per database binding. The base URL is BETTER_AUTH_URL,
+ * and requests on its host, the workers.dev host or localhost are accepted too,
+ * so the dev URL and `next dev` work with the same config.
+ *
+ * No Next.js imports: tests build it against an in-memory database.
+ */
+import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
+import { organization } from "better-auth/plugins/organization";
+import type { D1 } from "./d1";
+import { brandOf, emailSender, invitation, resetPassword, verifyEmail, type EmailEnv } from "./email";
+import { rulesFor, seatRefusal } from "./entitlements";
+import { orgPlan, seatsInUse } from "./tenant";
+import { siteOrigins } from "./site-origins";
+
+export interface AuthEnv extends EmailEnv {
+  BETTER_AUTH_SECRET?: string;
+  BETTER_AUTH_URL?: string;
+  /** The marketing site, allowed to sign out (and check the session) from its pages. */
+  SITE_ORIGINS?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+}
+
+/** Hosts sessions are issued on, besides BETTER_AUTH_URL's. */
+const DEV_HOSTS = ["localhost:*", "127.0.0.1:*", "heatmapseo.*.workers.dev", "app.heatmapseo.com"];
+
+export const googleEnabled = (env: AuthEnv) => !!(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim());
+
+function hostOf(url: string | undefined) {
+  try {
+    return url ? new URL(url).host : null;
+  } catch {
+    return null;
+  }
+}
+
+export function authOptions(db: D1, env: AuthEnv) {
+  const mail = emailSender(env);
+  const brand = brandOf(env);
+  const base = env.BETTER_AUTH_URL?.trim() || undefined;
+  const allowedHosts = [...new Set([hostOf(base), ...DEV_HOSTS].filter((h): h is string => !!h))];
+  const secret = env.BETTER_AUTH_SECRET?.trim();
+  if (!secret) console.warn("[auth] BETTER_AUTH_SECRET is not set: sessions use an insecure development secret");
+
+  return {
+    appName: "HeatmapSEO",
+    // The kysely adapter recognises a D1 binding (it has prepare, batch and exec).
+    database: db as unknown as Parameters<typeof betterAuth>[0]["database"],
+    secret: secret || "heatmapseo-dev-secret-change-me-0123456789abcdef",
+    baseURL: { allowedHosts, fallback: base, protocol: "auto" as const },
+    // The marketing site signs out from its header (lib/server/site-cors.ts).
+    trustedOrigins: [...(base ? [base] : []), ...siteOrigins(env.SITE_ORIGINS)],
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: 3600,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+        await mail.send(resetPassword(user.email, url, brand));
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 24 * 3600,
+      sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) => {
+        await mail.send(verifyEmail(user.email, url, brand));
+      },
+    },
+    socialProviders: googleEnabled(env) ? { google: { clientId: env.GOOGLE_CLIENT_ID!.trim(), clientSecret: env.GOOGLE_CLIENT_SECRET!.trim(), prompt: "select_account" as const } } : {},
+    account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
+    session: { expiresIn: 30 * 24 * 3600, updateAge: 24 * 3600 },
+    rateLimit: { enabled: true, window: 60, max: 60 },
+    advanced: { cookiePrefix: "heatmapseo" },
+    plugins: [
+      organization({
+        allowUserToCreateOrganization: false,
+        disableOrganizationDeletion: true,
+        creatorRole: "owner",
+        invitationExpiresIn: 48 * 3600,
+        cancelPendingInvitationsOnReInvite: true,
+        requireEmailVerificationOnInvitation: true,
+        membershipLimit: async (_user, org) => rulesFor(await orgPlan(db, org.id)).seats,
+        sendInvitationEmail: async (data, request) => {
+          const origin = request ? new URL(request.url).origin : base;
+          const url = `${origin ?? ""}/accept-invite/${encodeURIComponent(data.id)}`;
+          await mail.send(invitation(data.email, url, data.organization.name, data.inviter.user.name || data.inviter.user.email, brand));
+        },
+        organizationHooks: {
+          beforeCreateInvitation: async ({ invitation: inv }) => {
+            const plan = await orgPlan(db, inv.organizationId);
+            const { members, pending } = await seatsInUse(db, inv.organizationId, inv.email);
+            const refused = seatRefusal(plan, members, pending);
+            if (refused) throw new APIError("FORBIDDEN", { message: refused });
+          },
+          beforeAddMember: async ({ member }) => {
+            const plan = await orgPlan(db, member.organizationId);
+            const { members } = await seatsInUse(db, member.organizationId);
+            // The joining person's own invitation held their seat, so only members count here.
+            const refused = seatRefusal(plan, members, 0);
+            if (refused) throw new APIError("FORBIDDEN", { message: refused });
+          },
+        },
+      }),
+    ],
+  } satisfies Parameters<typeof betterAuth>[0];
+}
+
+export type Auth = ReturnType<typeof betterAuth<ReturnType<typeof authOptions>>>;
+
+const built = new WeakMap<object, Auth>();
+
+/** The auth instance for this database binding. */
+export function authFor(db: D1, env: AuthEnv): Auth {
+  let auth = built.get(db);
+  if (!auth) {
+    auth = betterAuth(authOptions(db, env));
+    built.set(db, auth);
+  }
+  return auth;
+}

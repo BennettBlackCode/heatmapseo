@@ -1,0 +1,100 @@
+import { getDb, noStore } from "@/lib/server/db";
+import { queuedScan } from "@/lib/server/scheduler";
+import { nudgeScheduler } from "@/lib/server/scheduler-nudge";
+import { scanBudgetRefusal } from "@/lib/server/spend";
+import { activePoints, estimateRun, GRID_SIZES } from "@/tools/geogrid/grid";
+import { getProvider } from "@/tools/geogrid/providers";
+import { DEFAULT_ZOOM, DEPTHS } from "@/tools/geogrid/providers/provider";
+import { isRepeatRule } from "@/tools/geogrid/schedule";
+import type { Business, GridSpec, Schedule, ScanSource } from "@/tools/geogrid/types";
+import { scanRefusal, scanUnits } from "@/lib/server/entitlements";
+import { claimScan, returnAllowance, type ScanClaim } from "@/lib/server/tenant";
+import { apiWorkspace } from "@/lib/server/workspace";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Every scan, newest first, in the compact "summary" form (the business's own
+ * rank per point, no competitors). A full scan is ~100 KB; a summary is ~2 KB,
+ * so the list stays fast with hundreds of scans. Summaries are stored ready-made,
+ * so this never parses scan JSON.
+ */
+export async function GET() {
+  const ws = await apiWorkspace();
+  if (ws instanceof Response) return ws;
+  const db = await getDb();
+  if (!db) return Response.json({ error: "No database is configured" }, { status: 501, headers: noStore });
+  const { results } = await db.prepare("SELECT summary FROM scans WHERE org_id = ?1 ORDER BY created_at DESC LIMIT 1000").bind(ws.id).all<{ summary: string }>();
+  return new Response(`{"scans":[${results.map((r) => r.summary).join(",")}]}`, { headers: { "Content-Type": "application/json", ...noStore } });
+}
+
+const shortId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Starts a scan the server runs: one scan per keyword, in DataForSEO's queued
+ * mode ($0.0006 a point instead of $0.002). Nothing depends on the page staying
+ * open; results arrive a few minutes later and the scan page picks them up.
+ *
+ * `sources` ("maps", "pack" or both) and `device` ("desktop" / "mobile") pick which
+ * Google results are read. Two sources make two scans per keyword, in one run.
+ */
+export async function POST(request: Request) {
+  const ws = await apiWorkspace();
+  if (ws instanceof Response) return ws;
+  const db = await getDb();
+  if (!db) return Response.json({ error: "No database is configured" }, { status: 501, headers: noStore });
+  let body: { business?: Business; keywords?: unknown; grid?: GridSpec; depth?: unknown; schedule?: Schedule; sources?: unknown; device?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Body must be JSON" }, { status: 400, headers: noStore });
+  }
+  const { business: b, grid: g } = body;
+  const keywords = Array.isArray(body.keywords) ? [...new Set(body.keywords.filter((k): k is string => typeof k === "string").map((k) => k.trim().toLowerCase().slice(0, 700)).filter(Boolean))] : [];
+  const depth = Number(body.depth);
+  if (!b || typeof b.id !== "string" || typeof b.name !== "string" || !num(b.lat) || !num(b.lng)) return Response.json({ error: "A business with id, name, lat and lng is required" }, { status: 400, headers: noStore });
+  if (!keywords.length || keywords.length > 10) return Response.json({ error: "Send 1 to 10 keywords" }, { status: 400, headers: noStore });
+  if (!DEPTHS.includes(depth)) return Response.json({ error: `depth must be one of ${DEPTHS.join(", ")}` }, { status: 400, headers: noStore });
+  if (!g || !GRID_SIZES.includes(g.size) || !num(g.spacing) || g.spacing <= 0 || g.spacing > 50 || (g.unit !== "mi" && g.unit !== "km") || (g.shape !== "square" && g.shape !== "circle") || !g.center || !num(g.center.lat) || !num(g.center.lng)) {
+    return Response.json({ error: "Invalid grid" }, { status: 400, headers: noStore });
+  }
+  const grid: GridSpec = { shape: g.shape, size: g.size, spacing: g.spacing, unit: g.unit, center: { lat: +g.center.lat.toFixed(6), lng: +g.center.lng.toFixed(6) }, disabled: Array.isArray(g.disabled) ? g.disabled.filter((i) => Number.isInteger(i)) : [] };
+  const points = activePoints(grid).length;
+  if (!points) return Response.json({ error: "Every point is switched off" }, { status: 400, headers: noStore });
+  // Google Maps only. Local Pack scans were dropped; old ones still open.
+  const sources: ScanSource[] = ["maps"];
+  // Every new scan reads mobile results: one kind of result, nothing to choose.
+  const device = "mobile";
+  const schedule: Schedule = body.schedule === "weekly" || body.schedule === "monthly" || isRepeatRule(body.schedule) ? body.schedule : "once";
+
+  const mock = getProvider(ws.creds).id === "mock";
+  // The plan's limits: grid size and repeats here; the scans themselves, counted in 9×9 scans, by claimScan.
+  // The run goes on the plan's included scans (our key) while they last, then the workspace's own key. Demo data is free.
+  const refused = scanRefusal(ws.plan, { gridSize: grid.size, units: 0, repeats: schedule !== "once", used: 0, ownKey: !!ws.keys.own || ws.keys.demo });
+  if (refused) return Response.json({ error: refused, upgrade: true }, { status: 403, headers: noStore });
+  const units = scanUnits(points) * keywords.length * sources.length;
+  let claim: ScanClaim | null = null;
+  if (!mock) {
+    claim = await claimScan(db, ws.id, ws.plan, ws.keys, units, grid.size);
+    if ("refusal" in claim) return Response.json({ error: claim.refusal, upgrade: true }, { status: 403, headers: noStore });
+    const over = await scanBudgetRefusal(db, ws, claim.key, !!ws.keys.own, estimateRun(points, keywords.length, depth, "queued", sources).usd);
+    if (over) {
+      await returnAllowance(db, ws.id, claim.allowance, units);
+      return Response.json({ error: over }, { status: 402, headers: noStore });
+    }
+  }
+  const claimed = claim && "key" in claim ? claim : null;
+  const business: Business = { id: b.id, name: b.name, address: b.address ?? "", lat: b.lat, lng: b.lng, placeId: b.placeId, cid: b.cid, rating: b.rating, reviews: b.reviews, category: b.category, openNow: b.openNow };
+  const now = Date.now();
+  const runId = shortId();
+  const made = keywords.flatMap((keyword) => sources.map((source) => queuedScan(db, ws.id, { id: shortId(), runId, business, keyword, grid, depth, zoom: DEFAULT_ZOOM, source, device, schedule, mock, now, key: claimed?.key })));
+  try {
+    await db.batch(made.flatMap((m) => m.statements));
+  } catch (e) {
+    if (claimed) await returnAllowance(db, ws.id, claimed.allowance, units);
+    throw e;
+  }
+  if (!mock) await nudgeScheduler();
+  return Response.json({ scans: made.map((m) => m.scan) }, { headers: noStore });
+}

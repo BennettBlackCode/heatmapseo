@@ -1,0 +1,63 @@
+// This is the config of the hosted install at app.heatmapseo.com. To self-host, change at least:
+// "name" (and the WORKER_SELF_REFERENCE service below), "database_id" (from `npx wrangler d1 create`),
+// "routes", and the "vars": BETTER_AUTH_URL, EMAIL_FROM and anything you don't use (Stripe, Cloudflare
+// for SaaS, Chatwoot, SITE_ORIGINS) can be deleted. Secrets go in with `wrangler secret put`. See README.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "heatmapseo",
+	"main": "custom-worker.ts",
+	"compatibility_date": "2026-11-29",
+	// keep_names off: wrangler's esbuild keepNames injects __name() into functions that
+	// get stringified into inline scripts (next-themes), which then crash in the browser.
+	"keep_names": false,
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	// Accounts, workspaces and every workspace's data (migrations/).
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "openlocal", // created before the rename; D1 databases can't be renamed
+			"database_id": "194027af-8bc1-4fd1-9374-4e8626dccc0e",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Repeating scans: every 2 minutes the Worker starts the ones that are due and collects
+	// the ones in progress (lib/server/scheduler.ts). A tick with nothing to do is one D1 read.
+	"triggers": {
+		"crons": ["*/2 * * * *"]
+	},
+	// Transactional email (verify, reset, invite) through Cloudflare Email Sending, active for
+	// heatmapseo.com. `remote: true` sends for real from `pnpm dev` when CLOUDFLARE_ACCOUNT_ID is set
+	// (next.config.ts); without it dev is fully local and email links print in the terminal.
+	// ADMIN_EMAILS is a secret (wrangler secret put ADMIN_EMAILS), so the admins' addresses aren't published.
+	"send_email": [{ "name": "EMAIL", "remote": true }],
+	"workers_dev": true,
+	"routes": [{ "pattern": "app.heatmapseo.com", "custom_domain": true }],
+	"vars": {
+		"BETTER_AUTH_URL": "https://app.heatmapseo.com",
+		"EMAIL_FROM": "HeatmapSEO <hello@heatmapseo.com>",
+		"SCHEDULER_SUBREQUESTS": "1000",
+		"STRIPE_PRICE_PRO": "price_1Uk3LqBiQYSII7x32RHv6uF8", // $39/mo
+		"STRIPE_PRICE_PORTAL_DOMAIN": "price_1Uk9JaBiQYSII7x3s19ZCFoS", // White-label portal add-on, $20/mo
+		// Client portal custom domains (Cloudflare for SaaS on heatmapseo.com). Secret: CF_SAAS_TOKEN.
+		"CF_SAAS_ZONE_ID": "b530b1fbb8702e7d0f764c4b4621fdd5",
+		"CF_SAAS_CNAME_TARGET": "portals.heatmapseo.com",
+		"CF_SAAS_WORKER": "heatmapseo",
+		// The marketing site: may check sign-in, sign out and open the support chat (lib/server/site-cors.ts).
+		"SITE_ORIGINS": "https://heatmapseo.com,https://www.heatmapseo.com",
+		// Support chat: a Chatwoot website inbox (CHATWOOT_URL defaults to chat.boldslate.com, ours). Public widget
+		// token; the HMAC token is a secret: CHATWOOT_HMAC_TOKEN. Delete both and the chat stays off.
+		"CHATWOOT_WEBSITE_TOKEN": "LYKpxHJtTFhfYNmFKcdMXqCw"
+	},
+	"services": [
+		{
+			// Self-reference service binding, must match the worker name
+			// https://opennext.js.org/cloudflare/caching
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "heatmapseo"
+		}
+	]
+}

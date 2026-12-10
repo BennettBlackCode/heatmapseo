@@ -1,0 +1,66 @@
+import { PRO_PRICE, subscribed, type Plan } from "@/lib/server/entitlements";
+import { BillingButton } from "./checkout";
+
+const ROWS: [string, string, string][] = [
+  ["Scans on our DataForSEO key", "3 in total", "300 a month"],
+  ["With your own DataForSEO key", "–", "Unlimited, at cost"],
+  ["Grid size", "Up to 9×9", "Up to 21×21 on your own key"],
+  ["Repeating scans", "–", "Included"],
+  ["GBP audit, AI visibility, citations, reviews", "–", "Included"],
+  ["Prospect reports", "–", "Included"],
+  ["Share links", "HeatmapSEO badge", "White label"],
+  ["Team members", "Just you", "Up to 5"],
+  ["Agents (MCP)", "–", "Included"],
+];
+
+const HEAD: Record<Plan, [string, string]> = {
+  free: [`Unlimited Google Maps rank tracking for ${PRO_PRICE}`, "300 scans on us every month, or add your own key for unlimited."],
+  pro: ["You're on Pro", "Everything is unlocked. Connect your own DataForSEO key in Settings for unlimited scans."],
+  lifetime: ["You're on Lifetime", "Everything is unlocked for this workspace, for good."],
+};
+
+export function UpgradeOffer({ plan, manager }: { plan: Plan; manager: boolean }) {
+  const [title, sub] = HEAD[plan];
+  return (
+    <div className="mx-auto max-w-[820px]">
+      <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-.03em] md:text-display">{title}</h1>
+      <p className="mt-3 text-body font-medium text-fg-muted">{sub}</p>
+
+      <div className="mt-6 overflow-x-auto rounded-card border border-border bg-surface">
+        <table className="w-full min-w-[520px] text-left text-small">
+          <thead>
+            <tr className="border-b border-border">
+              <th className="px-5 py-3.5 font-semibold" />
+              <th className="px-4 py-3.5 font-semibold">Free</th>
+              <th className="px-4 py-3.5 font-semibold">
+                Pro <span className="font-mono font-medium text-fg-muted">{PRO_PRICE}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ROWS.map(([what, free, pro]) => (
+              <tr key={what} className="border-b border-border last:border-0">
+                <td className="px-5 py-3 font-medium">{what}</td>
+                <td className="px-4 py-3 font-medium text-fg-muted">{free}</td>
+                <td className="px-4 py-3 font-semibold">{pro}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-small font-medium text-fg-subtle">Included scans are 9×9 grids and reset on the 1st of each month. Unused scans don&apos;t roll over. Scans on your own key are billed by DataForSEO, about $0.05 for a 9×9.</p>
+
+      {plan !== "lifetime" && (
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {manager ? (
+            <BillingButton portal={subscribed(plan)} className="btn-primary inline-flex h-11 items-center justify-center rounded-xl px-6 text-body font-semibold">
+              {subscribed(plan) ? "Manage billing" : `Get Pro, ${PRO_PRICE}`}
+            </BillingButton>
+          ) : (
+            <p className="text-body font-medium">Ask the workspace owner to {subscribed(plan) ? "change the plan" : "upgrade"}.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,63 @@
+NEXTJS_ENV=development
+
+# Accounts (Better Auth). 32+ random characters: openssl rand -base64 32
+# In production: wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=
+# Locally the request's own host is used (localhost is allowed); this is the fallback.
+BETTER_AUTH_URL=http://localhost:3000
+# Comma-separated: who can open /admin, set plans and claim the pre-accounts data.
+# In production: wrangler secret put ADMIN_EMAILS
+ADMIN_EMAILS=
+
+# Optional: "Continue with Google". Redirect URI: http://localhost:3000/api/auth/callback/google
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+
+# Email. Without the EMAIL binding (next dev) mail is logged; links are printed outside production.
+# EMAIL_FROM=HeatmapSEO <hello@heatmapseo.com>
+# Your name and button colour in every email.
+# EMAIL_BRAND=HeatmapSEO
+# EMAIL_ACCENT=#18181b
+# EMAIL_LOG_LINKS=1
+
+# Seals each workspace's saved provider keys. 32+ random characters. Never change it once keys
+# are saved: they stop opening. In production: wrangler secret put HEATMAPSEO_SECRET
+HEATMAPSEO_SECRET=
+
+# The platform's DataForSEO key, used only for free-plan scans (Lifetime workspaces save their own).
+# Leave both empty and free scans run on built-in demo data.
+DATAFORSEO_LOGIN=
+DATAFORSEO_PASSWORD=
+
+# Optional: the platform's Google Places API (New) key for autocomplete in the business picker.
+# GOOGLE_PLACES_API_KEY=
+
+# Optional: HTTP basic auth (any username) in front of everything but share links and /mcp.
+# SITE_PASSWORD=
+
+# Optional. Force demo data everywhere (tests, screenshots).
+# HEATMAPSEO_PROVIDER=mock
+
+# Optional. Calls + D1 queries one cron tick may use. Default 40; 1000 on Workers Paid.
+# SCHEDULER_SUBREQUESTS=1000
+
+# White-label portal add-on ($20/mo) and its custom domains (Cloudflare for SaaS).
+# STRIPE_PRICE_PORTAL_DOMAIN=price_...
+# CF_SAAS_TOKEN=          # zone token: SSL and Certificates Write, Workers Routes Write, Zone Read
+# CF_SAAS_ZONE_ID=
+# CF_SAAS_CNAME_TARGET=portals.example.com
+# CF_SAAS_WORKER=heatmapseo
+
+# Optional: billing for Pro (Stripe). Without these, checkout says billing isn't set up;
+# set plans by hand with scripts/set-plan.sh instead.
+# STRIPE_SECRET_KEY=sk_test_...
+# STRIPE_WEBHOOK_SECRET=whsec_...      # webhook: <your app>/api/billing/webhook
+# STRIPE_PRICE_PRO=price_...
+
+# Optional: support chat, a Chatwoot website inbox with "Enforce user identity validation" on.
+# CHATWOOT_URL=https://chat.example.com
+# CHATWOOT_WEBSITE_TOKEN=
+# CHATWOOT_HMAC_TOKEN=
+
+# Optional: a marketing site on another origin that may check sign-in, sign out and open the chat.
+# SITE_ORIGINS=https://example.com,https://www.example.com

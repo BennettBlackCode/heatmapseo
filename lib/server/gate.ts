@@ -1,0 +1,157 @@
+/**
+ * Who may reach the app. Decided in the Worker entry (custom-worker.ts) before
+ * Next.js sees the request.
+ *
+ *   /share/<token>, /api/share/<token>   open, read-only: the route serves that one record
+ *   /favicon.ico, /privacy, /terms       open
+ *   /api/billing/webhook (POST)          open: Stripe's events, checked by signature in the route
+ *   /mcp                                 an API key, never a session: `Authorization: Bearer hs_…`
+ *                                        (or the older ol_…, or `?key=`). Only a key of the right
+ *                                        shape gets through here; the route then looks it up
+ *                                        (app/mcp/route.ts) and turns away any it doesn't know.
+ *   /api/clients…, /api/portal-domain    a session cookie, or an API key in the header
+ *                                        (`Authorization: Bearer hs_…`, never `?key=`): the REST API
+ *                                        for clients and their portals. The route looks the key up
+ *                                        (lib/server/workspace.ts apiWorkspace).
+ *   /sign-in, /sign-up, password reset,  open (after SITE_PASSWORD, when one is set): the way in
+ *   invitations, /api/auth/*
+ *   everything else                      a session cookie, or off to /sign-in (pages) / 401 (API).
+ *                                        The cookie's presence is checked here; every route and
+ *                                        page then validates the session itself
+ *                                        (lib/server/workspace.ts), so this is a first fence only.
+ *
+ * SITE_PASSWORD is optional: when set, HTTP basic auth is required in front of
+ * everything but share links, favicon and /mcp, so a dev site can stay locked
+ * during the move to accounts.
+ *
+ * No Next.js imports, so it can be tested on its own (tests/gate.test.ts).
+ */
+import { KEY_SHAPE, keyFromRequest } from "./api-keys";
+
+export const MCP_PATH = "/mcp";
+export const WEBHOOK_PATH = "/api/billing/webhook";
+/** REST routes an API key opens as well as a session: clients, their portals, and the portal domain. */
+export const KEY_API = /^\/api\/(?:clients(?:\/|$)|portal-domain\/?$)/;
+
+/** An API key in the Authorization header (never the URL, for the REST API). */
+export function bearerKey(request: Request): string | null {
+  const key = /^Bearer\s+(\S+)\s*$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
+  return key && KEY_SHAPE.test(key) ? key : null;
+}
+
+const PUBLIC = /^\/(?:api\/share|share)\/[A-Za-z0-9_-]{32}$|^\/favicon\.ico$|^\/(?:privacy|terms)\/?$|^\/api\/email\/unsubscribe$/;
+/** Open pages with nothing private on them: privacy, terms, and the signed unsubscribe link. */
+const LEGAL = /^\/(?:privacy|terms)\/?$|^\/api\/email\/unsubscribe$/;
+
+/** The way in: open to anyone (behind SITE_PASSWORD when it is set). */
+const AUTH_PATHS = /^\/(?:sign-in|sign-up|forgot-password|reset-password)\/?$|^\/accept-invite\/[A-Za-z0-9_-]{1,64}\/?$|^\/api\/auth(?:\/|$)|^\/_next\/|^\/skills\//;
+
+/** Better Auth's session cookie (cookiePrefix "heatmapseo"), plain or with the __Secure- prefix it gets on https. */
+const SESSION_COOKIE = /(?:^|;\s*)(?:__Secure-)?heatmapseo\.session_token=[^;\s]/;
+
+/** Browser-based MCP clients call from another origin. Access is by key, never by cookie, so any origin may ask. */
+export const MCP_CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id, Mcp-Method, Mcp-Name, Last-Event-ID",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version",
+  "Access-Control-Max-Age": "86400",
+} as const;
+
+/** 401 for /mcp, as a JSON-RPC error so MCP clients show the reason. */
+export function mcpUnauthorized(message = "A valid HeatmapSEO API key is required. Create one in Settings → API keys and send it as: Authorization: Bearer <key>") {
+  return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }), {
+    status: 401,
+    headers: { "Content-Type": "application/json", "WWW-Authenticate": 'Bearer realm="HeatmapSEO MCP"', "Cache-Control": "no-store", ...MCP_CORS },
+  });
+}
+
+function basicAuthorized(request: Request, password: string): boolean {
+  const header = request.headers.get("Authorization") ?? "";
+  if (!header.startsWith("Basic ")) return false;
+  let decoded = "";
+  try {
+    decoded = atob(header.slice(6));
+  } catch {
+    return false;
+  }
+  const given = decoded.slice(decoded.indexOf(":") + 1);
+  // Constant-time compare.
+  if (given.length !== password.length) return false;
+  let diff = 0;
+  for (let i = 0; i < password.length; i++) diff |= given.charCodeAt(i) ^ password.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Set by the Worker entry on requests that came in on an agency's portal domain; stripped from all others. */
+export const PORTAL_HOST_HEADER = "x-hs-portal-host";
+
+const TOKEN_PATH = /^\/(?:share\/)?([A-Za-z0-9_-]{32})\/?$/;
+const API_TOKEN_PATH = /^\/api\/share\/[A-Za-z0-9_-]{32}$/;
+
+const notFoundPage = () =>
+  new Response("<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>Not found</title><p style=\"font:16px system-ui;margin:20vh auto;max-width:28rem;text-align:center;color:#555\">This page doesn't exist. Check the link you were sent.</p>", {
+    status: 404,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
+  });
+
+/**
+ * A request on an agency's white-label portal domain (any host that isn't the app's):
+ * only client portals are served there. `/<link>` and `/share/<link>` become the share
+ * page, `/api/share/<link>` and Next's own files pass, and everything else is a 404.
+ * Returns the request to serve (tagged with PORTAL_HOST_HEADER), a 404, or null when
+ * the host is the app's own.
+ */
+export function portalHostRequest(request: Request, appHosts: string[]): Request | Response | null {
+  const url = new URL(request.url);
+  const host = url.hostname.toLowerCase();
+  if (appHosts.includes(host) || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1") return null;
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  const token = TOKEN_PATH.exec(url.pathname)?.[1];
+  const path = token ? `/share/${token}` : API_TOKEN_PATH.test(url.pathname) || url.pathname.startsWith("/_next/") || url.pathname === "/favicon.ico" ? url.pathname : null;
+  if (!path) return notFoundPage();
+  const headers = new Headers(request.headers);
+  headers.set(PORTAL_HOST_HEADER, host);
+  headers.delete("Cookie"); // Nothing on a portal domain signs in.
+  return new Request(new URL(path + url.search, url.origin), { method: request.method, headers, redirect: "manual" });
+}
+
+/** Which door the request came through, or the response that turns it away. */
+export type Door = "share" | "favicon" | "legal" | "webhook" | "mcp" | "api" | "auth" | "site";
+
+export const hasSessionCookie = (request: Request) => SESSION_COOKIE.test(request.headers.get("Cookie") ?? "");
+
+export function gate(request: Request, sitePassword: string): Door | Response {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  if ((request.method === "GET" || request.method === "HEAD") && PUBLIC.test(path)) return path === "/favicon.ico" ? "favicon" : LEGAL.test(path) ? "legal" : "share";
+
+  // Stripe's events: signed, never a session or the site password. The route checks the signature.
+  if (path === WEBHOOK_PATH && request.method === "POST") return "webhook";
+
+  if (path === MCP_PATH) {
+    // A preflight carries no credentials by design; it only learns the CORS headers.
+    if (request.method === "OPTIONS") return "mcp";
+    return keyFromRequest(request) ? "mcp" : mcpUnauthorized();
+  }
+
+  // The REST API with a key: like /mcp, the key is the credential, not the site password.
+  if (KEY_API.test(path) && bearerKey(request)) return "api";
+
+  if (sitePassword && !basicAuthorized(request, sitePassword)) {
+    return new Response("Password required", {
+      status: 401,
+      headers: { "WWW-Authenticate": 'Basic realm="HeatmapSEO", charset="UTF-8"', "Cache-Control": "no-store" },
+    });
+  }
+
+  if (AUTH_PATHS.test(path)) return "auth";
+
+  if (!hasSessionCookie(request)) {
+    if (path.startsWith("/api/")) return Response.json({ error: "Sign in to continue." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    const next = path === "/" ? "" : `?next=${encodeURIComponent(path + url.search)}`;
+    return new Response(null, { status: 302, headers: { Location: `/sign-in${next}`, "Cache-Control": "no-store" } });
+  }
+  return "site";
+}
