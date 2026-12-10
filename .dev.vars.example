@@ -24,8 +24,8 @@ ADMIN_EMAILS=
 # are saved: they stop opening. In production: wrangler secret put HEATMAPSEO_SECRET
 HEATMAPSEO_SECRET=
 
-# The platform's DataForSEO key, used only for free-plan scans (Lifetime workspaces save their own).
-# Leave both empty and free scans run on built-in demo data.
+# The platform's DataForSEO key: Free scans and Pro's 300 included scans. Workspaces can also
+# save their own key in Settings. Leave both empty and every scan runs on built-in demo data.
 DATAFORSEO_LOGIN=
 DATAFORSEO_PASSWORD=
 
