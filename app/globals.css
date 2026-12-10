@@ -40,11 +40,11 @@
   --icon: #a6a6a6;
 
   /* Brand */
-  --accent: #ff5a1f;
-  --accent-strong: #ec4a10;   /* orange text on a light ground */
+  --accent: #3d5afe;
+  --accent-strong: #2a44e0;   /* blue text on a light ground */
   --accent-fg: #ffffff;
-  --accent-soft: #ffede5;
-  --accent-glow: #ffb38f;
+  --accent-soft: #e8ecff;
+  --accent-glow: #93a3ff;
 
   /* Inverted (tooltips, avatars, selected chips) */
   --inverse: #232323;
@@ -103,26 +103,26 @@
   --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
-/* "Brand" palette: the same scale in ink → orange → peach, for reports that should match the app. */
+/* "Brand" palette: the same scale in ink → blue → pale blue, for reports that should match the app. */
 [data-palette="brand"] {
   --rank-s1: #141414; --rank-s1-fg: #ffffff;
-  --rank-s2: #5c200a; --rank-s2-fg: #ffffff;
-  --rank-s3: #b83a0e; --rank-s3-fg: #ffffff;
-  --rank-s4: #ff5a1f; --rank-s4-fg: #ffffff;
-  --rank-s5: #ff8650; --rank-s5-fg: #3d1300;
-  --rank-s6: #ffb393; --rank-s6-fg: #5c200a;
-  --rank-s7: #ffd9c8; --rank-s7-fg: #7a2a0b;
-  --rank-s8: #fff0e9; --rank-s8-fg: #9a4a2a;
+  --rank-s2: #111a5c; --rank-s2-fg: #ffffff;
+  --rank-s3: #2236c4; --rank-s3-fg: #ffffff;
+  --rank-s4: #3d5afe; --rank-s4-fg: #ffffff;
+  --rank-s5: #6f84ff; --rank-s5-fg: #0b1240;
+  --rank-s6: #a3b1ff; --rank-s6-fg: #111a5c;
+  --rank-s7: #cfd6ff; --rank-s7-fg: #1d2c8f;
+  --rank-s8: #eef1ff; --rank-s8-fg: #3d4a9a;
 }
 [data-theme="dark"] [data-palette="brand"] {
   --rank-s1: #f5f5f2; --rank-s1-fg: #141414;
-  --rank-s2: #ffd3bf; --rank-s2-fg: #4a1a06;
-  --rank-s3: #ff9f75; --rank-s3-fg: #3d1300;
-  --rank-s4: #ff6a33; --rank-s4-fg: #ffffff;
-  --rank-s5: #cf4f1f; --rank-s5-fg: #ffffff;
-  --rank-s6: #94391a; --rank-s6-fg: #ffd3bf;
-  --rank-s7: #5c2a16; --rank-s7-fg: #ffc7ae;
-  --rank-s8: #3a1d12; --rank-s8-fg: #c98a70;
+  --rank-s2: #cfd6ff; --rank-s2-fg: #0b1240;
+  --rank-s3: #93a3ff; --rank-s3-fg: #0b1240;
+  --rank-s4: #5b74ff; --rank-s4-fg: #ffffff;
+  --rank-s5: #3048d6; --rank-s5-fg: #ffffff;
+  --rank-s6: #22318f; --rank-s6-fg: #cfd6ff;
+  --rank-s7: #18215c; --rank-s7-fg: #a3b1ff;
+  --rank-s8: #12163a; --rank-s8-fg: #7f8cc9;
 }
 
 [data-theme="dark"] {
@@ -149,11 +149,11 @@
   --fg-subtle: #a0a09d;
   --icon: #77777a;
 
-  --accent: #ff5a1f;
-  --accent-strong: #ff7a47;
+  --accent: #3d5afe;
+  --accent-strong: #8a9bff;
   --accent-fg: #ffffff;
-  --accent-soft: rgb(255 90 31 / 0.14);
-  --accent-glow: #ffb38f;
+  --accent-soft: rgb(61 90 254 / 0.18);
+  --accent-glow: #6f84ff;
 
   --inverse: #e6e6e3;
   --inverse-fg: #141414;
@@ -320,7 +320,7 @@ body {
 
 /* ───────────── Buttons ─────────────
  * The landing page's shape at app size: 10px corners, never pills.
- * Orange is the page's main action; everything else is the outline button.
+ * Blue is the page's main action; everything else is the outline button.
  */
 .btn-primary {
   background: var(--accent);

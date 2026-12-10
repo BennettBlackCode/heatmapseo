@@ -8,7 +8,7 @@ type Action = { label: string; href?: string; onClick?: () => void };
 
 /**
  * A page (or a client's tab) with nothing in it yet. One pattern everywhere:
- * what the page is for in one line, one orange button, and on the right a faded
+ * what the page is for in one line, one blue button, and on the right a faded
  * preview of what will show up, built from the same parts as the real page.
  * `small` is for a tab inside a page: same words and button, no preview.
  */

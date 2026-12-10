@@ -31,7 +31,7 @@
 
 ![Demo: overview, open a scan, tap a pin, compare with a competitor](.github/assets/demo.gif)
 
-[Watch the full-quality MP4](.github/assets/demo.mp4) (25 seconds).
+[Watch the full-quality MP4](.github/assets/demo.mp4) (30 seconds).
 
 ## How to read a heatmap
 

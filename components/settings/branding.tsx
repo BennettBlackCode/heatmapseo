@@ -196,7 +196,7 @@ export function BrandingCard() {
               <InfoTip label="the brand colour">Used for highlights on shared pages: badges, the impact tags and your initial when there is no logo. Rank colours on the maps stay the same.</InfoTip>
             </span>
             <div className="flex items-center gap-2">
-              <input type="color" aria-label="Pick a brand colour" disabled={!storage} value={draft.color ?? "#ff5a1f"} onChange={(e) => set({ color: e.target.value })} className="h-10 w-12 shrink-0 cursor-pointer rounded-[12px] border border-border-strong bg-surface p-1" />
+              <input type="color" aria-label="Pick a brand colour" disabled={!storage} value={draft.color ?? "#3d5afe"} onChange={(e) => set({ color: e.target.value })} className="h-10 w-12 shrink-0 cursor-pointer rounded-[12px] border border-border-strong bg-surface p-1" />
               <input aria-label="Brand colour hex" value={draft.color ?? ""} disabled={!storage} onChange={(e) => set({ color: e.target.value.trim() || null })} placeholder="#ff5a1f" className={`${input} font-mono`} />
               {draft.color && (
                 <button type="button" onClick={() => set({ color: null })} className={btnQuiet}>

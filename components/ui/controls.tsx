@@ -8,7 +8,7 @@ import { Tooltip } from "./tooltip";
 export const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
 
 /**
- * Buttons. Orange (`btnPrimary`) is the page's main action; everything else is the outline button.
+ * Buttons. Blue (`btnPrimary`) is the page's main action; everything else is the outline button.
  * Both are 10px-cornered, never pills. Add `btnLg` for the one big button of an empty page.
  */
 const btnBase = `inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-[10px] px-3.5 text-small font-semibold tracking-[-.01em] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`;

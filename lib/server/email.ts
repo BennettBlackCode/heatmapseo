@@ -122,7 +122,7 @@ export function brandOf(env: EmailEnv): Brand {
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The wordmark: HeatmapSEO keeps its two-tone mark, any other brand is its name. */
-const mark = (b: Brand) => (b.name === "HeatmapSEO" ? 'Heatmap<span style="color:#ff5a1f">SEO</span>' : esc(b.name));
+const mark = (b: Brand) => (b.name === "HeatmapSEO" ? 'Heatmap<span style="color:#3d5afe">SEO</span>' : esc(b.name));
 
 interface Layout {
   title: string;

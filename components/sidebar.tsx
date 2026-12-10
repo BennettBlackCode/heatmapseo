@@ -57,17 +57,19 @@ function Section({ title, items, path }: { title: string; items: Item[]; path: s
 }
 
 /** The dot-grid mark from the landing page. */
-export function LogoMark({ size = 22 }: { size?: number }) {
-  const dim = (i: number) => (i === 4 ? 1 : i % 2 ? 0.6 : 0.35);
+export function LogoMark() {
+  // The heatmapseo.com favicon: a blue tile with a 3x3 grid and a green centre.
+  const fill = (i: number) => (i === 4 ? "#12B76A" : i % 2 ? "#6F84FF" : "#FFFFFF");
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="fill-accent">
+    <svg className="size-full" viewBox="0 0 32 32" aria-hidden>
+      <rect width="32" height="32" rx="8" fill="#3D5AFE" />
       {Array.from({ length: 9 }, (_, i) => (
-        <circle key={i} cx={5 + (i % 3) * 7} cy={5 + Math.floor(i / 3) * 7} r={i === 4 ? 3 : 2.6} opacity={dim(i)} />
+        <rect key={i} x={6.5 + (i % 3) * 7} y={6.5 + Math.floor(i / 3) * 7} width="5" height="5" rx="1.5" fill={fill(i)} />
       ))}
     </svg>
   );
 }
-export const logoTile = "grid shrink-0 place-items-center rounded-[10px] border border-line bg-surface shadow-card";
+export const logoTile = "grid shrink-0 place-items-center overflow-hidden rounded-[10px] shadow-card";
 
 /**
  * This month's spend from the server's ledger (every tool, every way a run can start).

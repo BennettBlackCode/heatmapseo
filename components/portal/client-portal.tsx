@@ -525,16 +525,17 @@ function Footer({ credit }: { credit: boolean }) {
       )}
       {credit && (
         <a href="https://heatmapseo.com/?ref=portal" target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1.5 rounded text-fg-muted hover:text-fg ${focusRing}`}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="#ff5a1f" aria-hidden>
-            <circle cx="5" cy="5" r="2.6" opacity=".35" />
-            <circle cx="12" cy="5" r="2.6" opacity=".6" />
-            <circle cx="19" cy="5" r="2.6" opacity=".35" />
-            <circle cx="5" cy="12" r="2.6" opacity=".6" />
-            <circle cx="12" cy="12" r="3" />
-            <circle cx="19" cy="12" r="2.6" opacity=".6" />
-            <circle cx="5" cy="19" r="2.6" opacity=".35" />
-            <circle cx="12" cy="19" r="2.6" opacity=".6" />
-            <circle cx="19" cy="19" r="2.6" opacity=".35" />
+          <svg width="14" height="14" viewBox="0 0 32 32" aria-hidden>
+            <rect width="32" height="32" rx="8" fill="#3D5AFE" />
+            <rect x="6.5" y="6.5" width="5" height="5" rx="1.5" fill="#FFFFFF" />
+            <rect x="13.5" y="6.5" width="5" height="5" rx="1.5" fill="#6F84FF" />
+            <rect x="20.5" y="6.5" width="5" height="5" rx="1.5" fill="#FFFFFF" />
+            <rect x="6.5" y="13.5" width="5" height="5" rx="1.5" fill="#6F84FF" />
+            <rect x="13.5" y="13.5" width="5" height="5" rx="1.5" fill="#12B76A" />
+            <rect x="20.5" y="13.5" width="5" height="5" rx="1.5" fill="#6F84FF" />
+            <rect x="6.5" y="20.5" width="5" height="5" rx="1.5" fill="#FFFFFF" />
+            <rect x="13.5" y="20.5" width="5" height="5" rx="1.5" fill="#6F84FF" />
+            <rect x="20.5" y="20.5" width="5" height="5" rx="1.5" fill="#FFFFFF" />
           </svg>
           Powered by HeatmapSEO
         </a>
