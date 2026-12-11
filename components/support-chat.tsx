@@ -8,7 +8,7 @@ import { useEffect } from "react";
  * /api/support says it's set up. Without those settings it never loads.
  */
 
-type Identity = { baseUrl: string; websiteToken: string; identifier: string; identifierHash: string; email: string; name?: string; attributes: Record<string, string> };
+type Identity = { enabled: true; baseUrl: string; websiteToken: string; identifier: string; identifierHash: string; email: string; name?: string; attributes: Record<string, string> };
 
 declare global {
   interface Window {
@@ -28,8 +28,9 @@ async function start() {
   if (started) return;
   started = true;
   const res = await fetch("/api/support", { cache: "no-store" }).catch(() => null);
-  if (!res?.ok) return; // not set up, or signed out
-  const me = (await res.json()) as Identity;
+  if (!res?.ok) return; // signed out
+  const me = (await res.json()) as Identity | { enabled: false };
+  if (!me.enabled) return; // not set up on this install
   window.chatwootSettings = { position: "right", type: "standard", darkMode: "auto", launcherTitle: "Chat with us" };
   window.addEventListener(
     "chatwoot:ready",

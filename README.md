@@ -181,7 +181,7 @@ The app runs on Cloudflare Workers with a D1 database. `wrangler.jsonc` is the h
 1. Create a database with `npx wrangler d1 create heatmapseo` and put its id in `database_id`.
 2. Change `name`, and the `WORKER_SELF_REFERENCE` service to the same name.
 3. Change `routes` to your domain, and `BETTER_AUTH_URL` and `EMAIL_FROM` in `vars`.
-4. Delete the vars you don't use: Stripe, `CF_SAAS_*`, `CHATWOOT_WEBSITE_TOKEN` and `SITE_ORIGINS`.
+4. Delete the vars you don't use: Stripe, `CF_SAAS_*`, `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN` and `SITE_ORIGINS`.
 5. For email, onboard your sending domain to Cloudflare Email Service, or delete the `send_email` block and mail is logged instead.
 
 Then:

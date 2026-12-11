@@ -7,9 +7,10 @@ import { envOnly } from "@/tools/geogrid/providers";
 export const dynamic = "force-dynamic";
 
 /**
- * The support chat (a Chatwoot website inbox; hosted HeatmapSEO uses chat.boldslate.com) for the signed-in user.
- * The identity is signed with the inbox's HMAC token, so the chat skips the email form and nobody
- * can pose as another customer. 404 when the chat isn't set up (no token), so the app hides it.
+ * The support chat (a Chatwoot website inbox) for the signed-in user. The identity is signed with the
+ * inbox's HMAC token, so the chat skips the email form and nobody can pose as another customer.
+ * When the chat isn't set up (CHATWOOT_URL, CHATWOOT_WEBSITE_TOKEN and CHATWOOT_HMAC_TOKEN), it answers
+ * `{ enabled: false }` and the app hides the bubble.
  */
 export const OPTIONS = sitePreflight;
 
@@ -18,14 +19,16 @@ export async function GET(request: Request) {
 }
 
 async function identity(): Promise<Response> {
+  const baseUrl = envOnly("CHATWOOT_URL");
   const websiteToken = envOnly("CHATWOOT_WEBSITE_TOKEN");
   const hmacToken = envOnly("CHATWOOT_HMAC_TOKEN");
-  if (!websiteToken || !hmacToken) return json({ error: "Support chat is not set up" }, 404);
+  if (!baseUrl || !websiteToken || !hmacToken) return json({ enabled: false });
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
   const { id, email, name } = ws.user;
   return json({
-    baseUrl: envOnly("CHATWOOT_URL") ?? "https://chat.boldslate.com",
+    enabled: true,
+    baseUrl,
     websiteToken,
     identifier: id,
     identifierHash: createHmac("sha256", hmacToken).update(id).digest("hex"),

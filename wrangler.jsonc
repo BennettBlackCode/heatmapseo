@@ -48,8 +48,9 @@
 		"CF_SAAS_WORKER": "heatmapseo",
 		// The marketing site: may check sign-in, sign out and open the support chat (lib/server/site-cors.ts).
 		"SITE_ORIGINS": "https://heatmapseo.com,https://www.heatmapseo.com",
-		// Support chat: a Chatwoot website inbox (CHATWOOT_URL defaults to chat.boldslate.com, ours). Public widget
-		// token; the HMAC token is a secret: CHATWOOT_HMAC_TOKEN. Delete both and the chat stays off.
+		// Support chat: a Chatwoot website inbox. The URL and widget token are public; the HMAC token is a
+		// secret: CHATWOOT_HMAC_TOKEN. Delete these and the chat stays off.
+		"CHATWOOT_URL": "https://chat.boldslate.com",
 		"CHATWOOT_WEBSITE_TOKEN": "LYKpxHJtTFhfYNmFKcdMXqCw"
 	},
 	"services": [
