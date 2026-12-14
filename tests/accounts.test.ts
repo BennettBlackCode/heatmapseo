@@ -304,6 +304,26 @@ test("sign-up, workspace and the seat cap through Better Auth", async () => {
   }
 });
 
+test("Better Auth takes the visitor's address from Cloudflare's cf-connecting-ip, not a forwarded chain", async () => {
+  const db = memoryDb();
+  const quiet = console.log;
+  console.log = () => {};
+  try {
+    const options = authOptions(db, { BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: "http://localhost:3000" });
+    assert.deepEqual(options.advanced.ipAddress.ipAddressHeaders, ["cf-connecting-ip"]);
+    const auth = betterAuth({ ...options, database: db.raw as never, rateLimit: { enabled: false } });
+    await auth.api.signUpEmail({ body: { name: "Owner", email: "owner@agency.com", password: "correct-horse-1" } });
+    await db.prepare(`UPDATE "user" SET "emailVerified" = 1`).run();
+    await db.prepare(`DELETE FROM session`).run();
+    const headers = new Headers({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1, 10.0.0.1" });
+    await auth.api.signInEmail({ body: { email: "owner@agency.com", password: "correct-horse-1" }, headers });
+    const row = await db.prepare(`SELECT "ipAddress" AS ip FROM session`).first<{ ip: string }>();
+    assert.equal(row?.ip, "203.0.113.7");
+  } finally {
+    console.log = quiet;
+  }
+});
+
 test("migration 0011 hands every existing row to the legacy workspace", async () => {
   const { raw, apply } = migratedBefore("0011");
   const at = "2026-11-30T10:00:00.000Z";

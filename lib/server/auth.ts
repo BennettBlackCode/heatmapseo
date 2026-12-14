@@ -87,7 +87,9 @@ export function authOptions(db: D1, env: AuthEnv) {
     account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
     session: { expiresIn: 30 * 24 * 3600, updateAge: 24 * 3600 },
     rateLimit: { enabled: true, window: 60, max: 60 },
-    advanced: { cookiePrefix: "heatmapseo" },
+    // On Workers, Cloudflare sets cf-connecting-ip to the visitor's address and replaces any value a client sends.
+    // Rate limits are kept per address with it, and sessions record it. Without it every visitor shares one bucket.
+    advanced: { cookiePrefix: "heatmapseo", ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     plugins: [
       organization({
         allowUserToCreateOrganization: false,
