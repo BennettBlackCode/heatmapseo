@@ -35,3 +35,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Inter Tight
+
+- Source: https://github.com/rsms/inter-tight
+- License: SIL Open Font License 1.1
+- Used in: `public/fonts/heatmap/`, the type of the heatmap image (`lib/server/heatmap-png.ts`). The license is next to the fonts, in `public/fonts/heatmap/OFL.txt`.
