@@ -12,8 +12,9 @@ import type { AuditSummary } from "@/tools/gbp-audit/types";
 import type { Client } from "@/lib/clients/types";
 import { PortalInputError, SECTIONS } from "@/lib/clients/portal";
 import { addClientWithPortal, changePortal, clientPortal, portalLinks, type PortalView } from "../client-api";
+import { plansOn } from "../billing-env";
 import { ClientInputError, getClient, listClients, updateClient } from "../clients";
-import { DomainInputError, getDomain, hasDomainAddon, removeDomain, saasReady, setDomain, type PortalDomain } from "../portal-domains";
+import { DomainInputError, getDomain, hasDomainAddon, removeDomain, setDomain, type PortalDomain } from "../portal-domains";
 import { saasEnv } from "../saas-env";
 import type { D1 } from "../db";
 import { line, tool, ToolError, type AgentCtx, type McpTool } from "./tool";
@@ -241,10 +242,11 @@ const hostOf = (origin: string) => {
   }
 };
 
-const domainText = (addon: boolean, d: PortalDomain | null, origin: string, ready = true) => {
-  if (!addon && !d && !ready) return `No custom domain. Custom portal domains aren't set up on this server, so client links are on ${hostOf(origin)}.`;
+/** Only offered where custom portal domains are set up (the CF_SAAS_* settings): see portalDomainTools. */
+const domainText = (addon: boolean, d: PortalDomain | null, origin: string) => {
   if (!addon && !d) return `No custom domain. It comes with the White-label portal add-on ($20/mo), which the workspace's owner adds in Settings → Billing. Until then client links are on ${hostOf(origin)}.`;
-  if (!d) return "The add-on is on, but no domain is set. Use set_portal_domain with a subdomain the agency owns, like reports.theiragency.com.";
+  // A self-host sells no add-on: there the domain is simply part of the portal.
+  if (!d) return `${plansOn() ? "The add-on is on, but no" : "No"} domain is set. Use set_portal_domain with a subdomain the agency owns, like reports.theiragency.com.`;
   const out = [`Domain: ${d.hostname} (${d.status})`, d.status === "active" ? `Client links are ${d.base}/<link>.` : d.detail ?? ""];
   if (d.status !== "active") out.push(`DNS record to add at the agency's DNS host: ${d.dns.type} ${d.dns.name} → ${d.dns.target}`);
   if (!addon) out.push("The add-on is off, so the domain isn't serving portals.");
@@ -262,7 +264,7 @@ const getDomainTool = tool({
   handler: async (_args, ctx) => {
     const env = saasEnv();
     const [addon, d] = await Promise.all([hasDomainAddon(ctx.db, ctx.org), getDomain(ctx.db, env, ctx.org)]);
-    return domainText(addon, d, ctx.origin, saasReady(env));
+    return domainText(addon, d, ctx.origin);
   },
 });
 
@@ -283,7 +285,7 @@ const setDomainTool = tool({
     const env = saasEnv();
     try {
       const d = await setDomain(ctx.db, env, ctx.org, args.hostname);
-      return domainText(await hasDomainAddon(ctx.db, ctx.org), d, ctx.origin, saasReady(env));
+      return domainText(await hasDomainAddon(ctx.db, ctx.org), d, ctx.origin);
     } catch (e) {
       if (e instanceof DomainInputError) throw new ToolError(e.message);
       throw e;
@@ -306,4 +308,7 @@ const removeDomainTool = tool({
   },
 });
 
-export const clientTools: McpTool[] = [listClientsTool, getClientTool, addClientTool, updateClientTool, getPortalTool, updatePortalTool, getDomainTool, setDomainTool, removeDomainTool];
+export const clientTools: McpTool[] = [listClientsTool, getClientTool, addClientTool, updateClientTool, getPortalTool, updatePortalTool];
+
+/** The agency's own portal domain. Offered only where custom portal domains are set up, since elsewhere set_portal_domain could only refuse. */
+export const portalDomainTools: McpTool[] = [getDomainTool, setDomainTool, removeDomainTool];

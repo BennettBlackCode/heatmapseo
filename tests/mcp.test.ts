@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { agentTools, mcpHandler } from "../lib/server/mcp/server";
 import type { AgentCtx } from "../lib/server/mcp/tool";
 
-const tools = agentTools();
+// Every tool, the portal domain ones included (they're offered where custom portal domains are set up).
+const tools = agentTools(true);
 const named = (name: string) => {
   const t = tools.find((x) => x.name === name);
   assert.ok(t, `${name} is offered`);
@@ -51,18 +52,50 @@ async function call<T>(method: string, params: object): Promise<T> {
   return (JSON.parse(/^data: (.*)$/m.exec(text)?.[1] ?? text) as { result: T }).result;
 }
 
+const SAAS = { CF_SAAS_TOKEN: "token", CF_SAAS_ZONE_ID: "zone", CF_SAAS_CNAME_TARGET: "portals.example.test", CF_SAAS_WORKER: "heatmapseo" };
+
+/** Runs `fn` on a server with custom portal domains set up (placeholder Cloudflare for SaaS settings). */
+async function withDomains<T>(fn: () => Promise<T>): Promise<T> {
+  Object.assign(process.env, SAAS);
+  try {
+    return await fn();
+  } finally {
+    for (const k of Object.keys(SAAS)) delete process.env[k];
+  }
+}
+
+const listTools = async () => (await call<{ tools: { name: string; description: string; annotations: unknown }[] }>("tools/list", {})).tools;
+const readInstructions = async () => (await call<{ instructions: string }>("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } })).instructions;
+
 test("an MCP client sees the annotations in tools/list", async () => {
-  const { tools: listed } = await call<{ tools: { name: string; annotations: unknown }[] }>("tools/list", {});
+  const listed = await withDomains(listTools);
   assert.deepEqual(Object.fromEntries(listed.map((t) => [t.name, t.annotations])), Object.fromEntries(tools.map((t) => [t.name, t.annotations])));
 });
 
+test("without custom portal domains set up, agents aren't offered the portal domain tools", async () => {
+  const DOMAIN_TOOLS = ["get_portal_domain", "set_portal_domain", "remove_portal_domain"];
+  const listed = (await listTools()).map((t) => t.name);
+  for (const name of DOMAIN_TOOLS) assert.ok(!listed.includes(name), name);
+  assert.ok(listed.includes("update_client_portal"), "the portal itself is still there");
+  assert.doesNotMatch(await readInstructions(), /portal_domain|its own domain/);
+
+  const withThem = await withDomains(async () => ({
+    listed: (await listTools()).map((t) => t.name),
+    instructions: await readInstructions(),
+    domain: (await call<{ content: { text: string }[] }>("tools/call", { name: "get_portal_domain", arguments: {} })).content[0].text,
+  }));
+  for (const name of DOMAIN_TOOLS) assert.ok(withThem.listed.includes(name), name);
+  assert.match(withThem.instructions, /can put every client's portal on its own domain \(one per workspace\): get_portal_domain, set_portal_domain, remove_portal_domain\./);
+  assert.equal(withThem.domain, "No domain is set. Use set_portal_domain with a subdomain the agency owns, like reports.theiragency.com.", "a self-host has no add-on to mention");
+});
+
 test("a self-host's agents aren't told about the paid portal add-on; the hosted app's are", async () => {
-  const read = async () => {
-    const { instructions } = await call<{ instructions: string }>("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-    const { tools: listed } = await call<{ tools: { name: string; description: string }[] }>("tools/list", {});
-    const text = (name: string) => listed.find((t) => t.name === name)!.description;
-    return { instructions, set: text("set_portal_domain"), get: text("get_portal_domain") };
-  };
+  const read = () =>
+    withDomains(async () => {
+      const [instructions, listed] = [await readInstructions(), await listTools()];
+      const text = (name: string) => listed.find((t) => t.name === name)!.description;
+      return { instructions, set: text("set_portal_domain"), get: text("get_portal_domain") };
+    });
   const self = await read();
   for (const [what, text] of Object.entries(self)) assert.doesNotMatch(text, /add-on|\$20/, what);
   assert.match(self.set, /^Free\. Sets the agency's own domain for client portals/);
