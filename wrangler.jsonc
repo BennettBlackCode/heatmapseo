@@ -1,7 +1,7 @@
-// This is the config of the hosted install at app.heatmapseo.com. To self-host, change at least:
-// "name" (and the WORKER_SELF_REFERENCE service below), "database_id" (from `npx wrangler d1 create`),
-// "routes", and the "vars": BETTER_AUTH_URL, EMAIL_FROM and anything you don't use (Stripe, Cloudflare
-// for SaaS, Chatwoot, SITE_ORIGINS) can be deleted. Secrets go in with `wrangler secret put`. See README.
+// This is the config of the hosted install at app.heatmapseo.com, and `pnpm run deploy` deploys it.
+// To self-host, don't edit it: run `pnpm run selfhost`, which writes your own wrangler.selfhost.jsonc
+// from this file (with your name, database and URL, and none of the vars below) and deploys that.
+// See AGENTS.md. Local development (`pnpm dev`) reads this file; .dev.vars overrides its vars.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "heatmapseo",
