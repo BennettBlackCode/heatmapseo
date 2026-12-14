@@ -47,6 +47,15 @@ test("an API key in the header opens the clients REST API, and only that", () =>
   assert.equal(status(gate(req("/api/portal-domainx", { headers: bearer }), "")), 401);
 });
 
+test("a scan's heatmap image opens with an API key in the header, or a session, and nothing else", () => {
+  const bearer = { Authorization: `Bearer ${KEY}` };
+  assert.equal(status(gate(req("/api/geogrid/scans/abc_123-x/heatmap.png", { headers: bearer }), PASSWORD)), "api");
+  assert.equal(status(gate(req("/api/geogrid/scans/abc/heatmap.png", { headers: SESSION }), "")), "site", "a session: the route checks it");
+  assert.equal(status(gate(req("/api/geogrid/scans/abc/heatmap.png"), "")), 401, "no credentials");
+  assert.equal(status(gate(req(`/api/geogrid/scans/abc/heatmap.png?key=${KEY}`), "")), 401, "never a key in the URL");
+  for (const path of ["/api/geogrid/scans/abc", "/api/geogrid/scans/abc/share", "/api/geogrid/scans/abc/heatmap.pngx", "/api/geogrid/scans/a/b/heatmap.png"]) assert.equal(status(gate(req(path, { headers: bearer }), "")), 401, path);
+});
+
 test("an API key is not a login: it opens /mcp and nothing else", () => {
   const bearer = { Authorization: `Bearer ${KEY}` };
   assert.equal(status(gate(req("/api/settings", { headers: bearer }), "")), 401, "no password set: still not a session");
@@ -87,6 +96,9 @@ test("shared scans stay open, read-only", () => {
   assert.equal(status(gate(req("/favicon.ico"), PASSWORD)), "favicon");
   assert.equal(status(gate(req(`/share/${token}`, { method: "POST" }), PASSWORD)), 401);
   assert.equal(status(gate(req("/share/short"), PASSWORD)), 401);
+  assert.equal(status(gate(req(`/share/${token}/heatmap.png`), PASSWORD)), "share", "and the scan's heatmap image");
+  assert.equal(status(gate(req(`/share/${token}/heatmap.png`, { method: "HEAD" }), PASSWORD)), "share");
+  for (const path of [`/share/${token}/heatmap.png/x`, `/share/${token}/other.png`, `/api/share/${token}/heatmap.png`, "/share/short/heatmap.png"]) assert.equal(status(gate(req(path), PASSWORD)), 401, path);
 });
 
 test("privacy and terms are open to anyone, password or not, but only for reading", () => {

@@ -3,16 +3,17 @@
  * Next.js sees the request.
  *
  *   /share/<token>, /api/share/<token>   open, read-only: the route serves that one record
+ *   /share/<token>/heatmap.png           open, read-only: that shared scan's heatmap image
  *   /favicon.ico, /privacy, /terms       open
  *   /api/billing/webhook (POST)          open: Stripe's events, checked by signature in the route
  *   /mcp                                 an API key, never a session: `Authorization: Bearer hs_…`
  *                                        (or the older ol_…, or `?key=`). Only a key of the right
  *                                        shape gets through here; the route then looks it up
  *                                        (app/mcp/route.ts) and turns away any it doesn't know.
- *   /api/clients…, /api/portal-domain    a session cookie, or an API key in the header
- *                                        (`Authorization: Bearer hs_…`, never `?key=`): the REST API
- *                                        for clients and their portals. The route looks the key up
- *                                        (lib/server/workspace.ts apiWorkspace).
+ *   /api/clients…, /api/portal-domain,   a session cookie, or an API key in the header
+ *   /api/geogrid/scans/<id>/heatmap.png  (`Authorization: Bearer hs_…`, never `?key=`): the REST API
+ *                                        for clients and their portals, and a scan's heatmap image.
+ *                                        The route looks the key up (lib/server/workspace.ts apiWorkspace).
  *   /sign-in, /sign-up, password reset,  open (after SITE_PASSWORD, when one is set): the way in
  *   invitations, /api/auth/*
  *   /robots.txt                          answered by the Worker itself, before any of this (robotsTxt)
@@ -31,8 +32,8 @@ import { KEY_SHAPE, keyFromRequest } from "./api-keys";
 
 export const MCP_PATH = "/mcp";
 export const WEBHOOK_PATH = "/api/billing/webhook";
-/** REST routes an API key opens as well as a session: clients, their portals, and the portal domain. */
-export const KEY_API = /^\/api\/(?:clients(?:\/|$)|portal-domain\/?$)/;
+/** REST routes an API key opens as well as a session: clients, their portals, the portal domain, and a scan's heatmap image. */
+export const KEY_API = /^\/api\/(?:clients(?:\/|$)|portal-domain\/?$|geogrid\/scans\/[A-Za-z0-9_-]{1,64}\/heatmap\.png$)/;
 
 /** An API key in the Authorization header (never the URL, for the REST API). */
 export function bearerKey(request: Request): string | null {
@@ -40,7 +41,7 @@ export function bearerKey(request: Request): string | null {
   return key && KEY_SHAPE.test(key) ? key : null;
 }
 
-const PUBLIC = /^\/(?:api\/share|share)\/[A-Za-z0-9_-]{32}$|^\/favicon\.ico$|^\/(?:privacy|terms)\/?$|^\/api\/email\/unsubscribe$/;
+const PUBLIC = /^\/(?:api\/share|share)\/[A-Za-z0-9_-]{32}$|^\/share\/[A-Za-z0-9_-]{32}\/heatmap\.png$|^\/favicon\.ico$|^\/(?:privacy|terms)\/?$|^\/api\/email\/unsubscribe$/;
 /** Open pages with nothing private on them: privacy, terms, and the signed unsubscribe link. */
 const LEGAL = /^\/(?:privacy|terms)\/?$|^\/api\/email\/unsubscribe$/;
 
@@ -88,6 +89,7 @@ function basicAuthorized(request: Request, password: string): boolean {
 export const PORTAL_HOST_HEADER = "x-hs-portal-host";
 
 const TOKEN_PATH = /^\/(?:share\/)?([A-Za-z0-9_-]{32})\/?$/;
+const TOKEN_IMAGE_PATH = /^\/(?:share\/)?([A-Za-z0-9_-]{32})\/heatmap\.png$/;
 const API_TOKEN_PATH = /^\/api\/share\/[A-Za-z0-9_-]{32}$/;
 
 const notFoundPage = () =>
@@ -114,7 +116,8 @@ export function portalAppHosts(env: { BETTER_AUTH_URL?: unknown; CF_SAAS_ZONE_ID
 /**
  * A request on an agency's white-label portal domain (any host that isn't the app's):
  * only client portals are served there. `/<link>` and `/share/<link>` become the share
- * page, `/api/share/<link>` and Next's own files pass, and everything else is a 404.
+ * page, `/<link>/heatmap.png` and `/share/<link>/heatmap.png` its heatmap image,
+ * `/api/share/<link>` and Next's own files pass, and everything else is a 404.
  * Returns the request to serve (tagged with PORTAL_HOST_HEADER), a 404, or null when
  * the host is the app's own.
  */
@@ -124,7 +127,8 @@ export function portalHostRequest(request: Request, appHosts: string[]): Request
   if (onAppHost(host, appHosts)) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
   const token = TOKEN_PATH.exec(url.pathname)?.[1];
-  const path = token ? `/share/${token}` : API_TOKEN_PATH.test(url.pathname) || url.pathname.startsWith("/_next/") || url.pathname === "/favicon.ico" ? url.pathname : null;
+  const image = TOKEN_IMAGE_PATH.exec(url.pathname)?.[1];
+  const path = token ? `/share/${token}` : image ? `/share/${image}/heatmap.png` : API_TOKEN_PATH.test(url.pathname) || url.pathname.startsWith("/_next/") || url.pathname === "/favicon.ico" ? url.pathname : null;
   if (!path) return notFoundPage();
   const headers = new Headers(request.headers);
   headers.set(PORTAL_HOST_HEADER, host);

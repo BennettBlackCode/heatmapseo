@@ -101,8 +101,14 @@ test("a portal domain serves client portals only", () => {
   assert.equal(new URL((portalHostRequest(new Request(`https://reports.agency.com/share/${TOKEN}`), apps) as Request).url).pathname, `/share/${TOKEN}`);
   assert.equal(new URL((portalHostRequest(new Request(`https://reports.agency.com/api/share/${TOKEN}`), apps) as Request).url).pathname, `/api/share/${TOKEN}`);
   assert.ok(portalHostRequest(new Request("https://reports.agency.com/_next/static/x.js"), apps) instanceof Request);
+  for (const path of [`/${TOKEN}/heatmap.png`, `/share/${TOKEN}/heatmap.png`]) {
+    const image = portalHostRequest(new Request(`https://reports.agency.com${path}`, { headers: { Cookie: "a=b" } }), apps) as Request;
+    assert.equal(new URL(image.url).pathname, `/share/${TOKEN}/heatmap.png`, path);
+    assert.equal(image.headers.get(PORTAL_HOST_HEADER), "reports.agency.com");
+    assert.equal(image.headers.get("Cookie"), null);
+  }
 
-  for (const path of ["/", "/clients", "/sign-in", "/api/clients", "/settings", `/${TOKEN}x`, "/mcp"]) {
+  for (const path of ["/", "/clients", "/sign-in", "/api/clients", "/settings", `/${TOKEN}x`, "/mcp", "/api/geogrid/scans/abc/heatmap.png", `/${TOKEN}/heatmap.pngx`]) {
     const r = portalHostRequest(new Request(`https://reports.agency.com${path}`), apps);
     assert.ok(r instanceof Response && r.status === 404, path);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowSquareOut, Check, Code, Copy, LinkSimple, X } from "@phosphor-icons/react";
+import { ArrowSquareOut, Check, Code, Copy, ImageSquare, LinkSimple, X } from "@phosphor-icons/react";
 import { focusRing } from "@/components/ui/controls";
 import { InfoTip } from "@/components/ui/tooltip";
 import { scanStore } from "@/lib/geogrid/store";
@@ -9,6 +9,8 @@ import type { Scan } from "@/tools/geogrid/types";
 
 const shareUrl = (token: string) => `${window.location.origin}/share/${token}`;
 /** Share pages allow framing (and only they do), so a report can sit inside a client portal, GoHighLevel or Looker Studio. */
+/** A shared scan's heatmap as a PNG, for chats, emails and reports (app/share/[token]/heatmap.png). */
+export const imageUrl = (token: string) => `${shareUrl(token)}/heatmap.png`;
 export const embedCode = (token: string) => `<iframe src="${shareUrl(token)}" width="100%" height="720" style="border:0;border-radius:12px" loading="lazy" referrerpolicy="no-referrer" title="Local SEO report"></iframe>`;
 
 /**
@@ -48,6 +50,7 @@ export function ShareDialog({ scan, keywords, onClose }: { scan: Scan; keywords:
   return (
     <ShareLinkDialog
       key={scope}
+      image={!all}
       token={all ? allToken : (scan.shareToken ?? null)}
       endpoint={all ? `${endpoint}?scope=all` : endpoint}
       onToken={(token) => (all ? setAllToken(token) : scanStore.setShareToken(scan.id, token))}
@@ -63,12 +66,12 @@ export function ShareDialog({ scan, keywords, onClose }: { scan: Scan; keywords:
 /**
  * The dialog itself, for anything with a share endpoint: POST turns the link on
  * and returns `{ token }`, DELETE turns it off. `children` is the explanation
- * behind the (i).
+ * behind the (i). `image`: the link is a scan's, so it has a heatmap image to copy too.
  */
-export function ShareLinkDialog({ token, endpoint, onToken, onClose, children, top, note }: { token: string | null; endpoint: string; onToken: (token: string | null) => void; onClose: () => void; children: React.ReactNode; top?: React.ReactNode; note?: React.ReactNode }) {
+export function ShareLinkDialog({ token, endpoint, onToken, onClose, children, top, note, image = false }: { token: string | null; endpoint: string; onToken: (token: string | null) => void; onClose: () => void; children: React.ReactNode; top?: React.ReactNode; note?: React.ReactNode; image?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<"link" | "embed" | null>(null);
+  const [copied, setCopied] = useState<"link" | "embed" | "image" | null>(null);
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -93,9 +96,9 @@ export function ShareLinkDialog({ token, endpoint, onToken, onClose, children, t
     }
   };
 
-  const copy = async (what: "link" | "embed" = "link") => {
+  const copy = async (what: "link" | "embed" | "image" = "link") => {
     if (!token) return;
-    const text = what === "embed" ? embedCode(token) : shareUrl(token);
+    const text = what === "embed" ? embedCode(token) : what === "image" ? imageUrl(token) : shareUrl(token);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -149,10 +152,16 @@ export function ShareLinkDialog({ token, endpoint, onToken, onClose, children, t
               <a href={shareUrl(token)} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1.5 rounded font-medium text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg ${focusRing}`}>
                 Preview <ArrowSquareOut weight="bold" className="size-3.5" />
               </a>
-              <button type="button" onClick={() => void copy("embed")} className={`mr-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium hover:bg-hover ${focusRing}`}>
+              <button type="button" onClick={() => void copy("embed")} className={`${image ? "" : "mr-auto "}inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium hover:bg-hover ${focusRing}`}>
                 {copied === "embed" ? <Check weight="bold" className="size-3.5" /> : <Code weight="bold" className="size-3.5" />}
                 {copied === "embed" ? "Copied" : "Embed"}
               </button>
+              {image && (
+                <button type="button" onClick={() => void copy("image")} title="Copy a link to the heatmap as a PNG" className={`-ml-2 mr-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium hover:bg-hover ${focusRing}`}>
+                  {copied === "image" ? <Check weight="bold" className="size-3.5" /> : <ImageSquare weight="bold" className="size-3.5" />}
+                  {copied === "image" ? "Copied" : "Image"}
+                </button>
+              )}
               <button type="button" disabled={busy} onClick={() => void call("DELETE")} className={`rounded-full px-3 py-1.5 font-medium text-bad hover:bg-bad-soft disabled:opacity-50 ${focusRing}`}>
                 {busy ? "Turning off…" : "Turn off link"}
               </button>

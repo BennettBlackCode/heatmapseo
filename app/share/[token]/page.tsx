@@ -43,8 +43,15 @@ async function load(token: string) {
 
 export async function generateMetadata(props: PageProps<"/share/[token]">): Promise<Metadata> {
   const { token } = await props.params;
-  const { branding } = await load(token);
-  return { ...PRIVATE, title: branding.name ? `Local SEO report · ${branding.name}` : "Local SEO report" };
+  const { found, branding } = await load(token);
+  const title = branding.name ? `Local SEO report · ${branding.name}` : "Local SEO report";
+  if (found?.kind !== "scan") return { ...PRIVATE, title };
+  // A scan's link previews as its heatmap (./heatmap.png) where it's pasted: chats, email, social.
+  const h = await headers();
+  const host = h.get("host");
+  if (!host) return { ...PRIVATE, title };
+  const image = { url: `${h.get("x-forwarded-proto") === "http" ? "http" : "https"}://${host}/share/${token}/heatmap.png`, width: 1200, height: 1280, alt: "Local ranking heatmap" };
+  return { ...PRIVATE, title, openGraph: { title, type: "website", images: [image] }, twitter: { card: "summary_large_image", title, images: [image.url] } };
 }
 
 /**

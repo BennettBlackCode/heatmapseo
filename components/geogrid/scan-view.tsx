@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PageCrumb } from "@/components/shell-context";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BracketsCurly, CaretDown, CaretLeft, CaretRight, Check, CircleNotch, Columns, DotsThree, DownloadSimple, ImageSquare, LinkSimple, MagnifyingGlass, MapTrifold, Plus, Table, Trash, X } from "@phosphor-icons/react";
+import { ArrowLeft, BracketsCurly, CaretDown, CaretLeft, CaretRight, Check, CircleNotch, Columns, DotsThree, DownloadSimple, ImageSquare, LinkSimple, MagnifyingGlass, MapTrifold, Plus, SquaresFour, Table, Trash, X } from "@phosphor-icons/react";
 import { focusRing, SegmentedControl, btnOutline, btnPrimary as uiBtnPrimary } from "@/components/ui/controls";
 import { Popover } from "@/components/ui/popover";
 import { InfoTip, Tooltip } from "@/components/ui/tooltip";
@@ -350,6 +350,12 @@ function ScanScreen({ scan, scans, onPick, canShare, loading }: { scan: Scan; sc
               <ImageSquare weight="fill" className="size-4" />
               {busy === "png" ? "Rendering…" : "Map image (PNG)"}
             </button>
+            {canShare && !scan.id.startsWith("demo-") && (
+              <a href={`/api/geogrid/scans/${encodeURIComponent(scan.id)}/heatmap.png?download=1`} download className={item} onClick={() => close()}>
+                <SquaresFour weight="fill" className="size-4" />
+                Heatmap image (PNG)
+              </a>
+            )}
             <button type="button" className={item} onClick={() => { download(`${fileSlug(scan)}.csv`, new Blob([scanCsv(scan, viewIdx)], { type: "text/csv" })); close(); }}>
               <Table weight="fill" className="size-4" />
               Points (CSV)
