@@ -21,8 +21,7 @@
 import { fmtUsd, USD_PER_SERP_QUEUED } from "../../tools/geogrid/grid";
 import { parseBusinessInput } from "../../tools/geogrid/parse";
 import type { D1, D1Statement } from "./d1";
-import { billingOn } from "./billing-env";
-import { effectiveCap, rulesFor, upgradeForScans, type Plan } from "./entitlements";
+import { effectiveCap, PRO_PRICE, rulesFor, type Plan } from "./entitlements";
 import { CAP_ROW, CEILING_ROW, parseCap } from "./settings";
 
 /** Ledger id for business searches, which belong to no scan. */
@@ -115,7 +114,7 @@ export function capMessage(budget: Budget, needUsd: number): string | null {
   if (used + needUsd <= budget.capUsd + 1e-9) return null;
   if (budget.ceiling) {
     const plan = budget.plan ?? "free";
-    if (plan === "free") return `This workspace has reached this month's free usage. ${upgradeForScans(billingOn())}`;
+    if (plan === "free") return `This workspace has reached this month's free usage. Upgrade to Pro for ${PRO_PRICE} for 300 scans a month.`;
     if (rulesFor(plan).ownKey) return "This workspace has reached this month's included usage. Connect your own DataForSEO key in Settings to keep going, unlimited.";
     return `This workspace has reached this month's included usage. Wait for the new month.`;
   }

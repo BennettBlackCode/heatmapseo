@@ -1,6 +1,5 @@
 import { dataForSeoAccount, testPlacesKey } from "@/lib/server/account";
 import { crossSite, getSettingsDb, heatmapseoSecret, settingsStatus } from "@/lib/server/app-settings";
-import { billingOn } from "@/lib/server/billing-env";
 import { json } from "@/lib/server/db";
 import { can, lockedMessage } from "@/lib/server/entitlements";
 import { usableSecret } from "@/lib/server/secrets";
@@ -69,7 +68,7 @@ export async function PUT(request: Request, ctx: Ctx) {
   if (crossSite(request)) return json({ error: "Cross-site request refused" }, 403);
   const ws = await apiWorkspace(MANAGERS);
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "own-keys")) return json({ error: lockedMessage("own-keys", billingOn()), upgrade: true }, 403);
+  if (!can(ws.plan, "own-keys")) return json({ error: lockedMessage("own-keys"), upgrade: true }, 403);
   const db = await getSettingsDb();
   if (!db) return json({ error: "Saving keys needs server storage: a D1 database with its migrations applied." }, 501);
   const secret = heatmapseoSecret();

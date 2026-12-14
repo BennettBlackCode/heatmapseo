@@ -1,6 +1,5 @@
 import { keyFromRequest, verifyApiKey } from "@/lib/server/api-keys";
 import { getSettingsDb } from "@/lib/server/app-settings";
-import { billingOn } from "@/lib/server/billing-env";
 import { can, lockedMessage } from "@/lib/server/entitlements";
 import { MCP_CORS, mcpUnauthorized } from "@/lib/server/gate";
 import { mcpHandler } from "@/lib/server/mcp/server";
@@ -28,7 +27,7 @@ async function serve(request: Request) {
   if (!owner) return mcpUnauthorized("This API key is not valid. It may have been revoked: create a new one in HeatmapSEO's Settings → API keys.");
   const ws = await keyWorkspace(db, owner.orgId);
   if (!ws) return mcpUnauthorized("This API key's workspace no longer exists.");
-  if (!can(ws.plan, "agents")) return mcpUnauthorized(lockedMessage("agents", billingOn()));
+  if (!can(ws.plan, "agents")) return mcpUnauthorized(lockedMessage("agents"));
 
   const demo = isDemo(ws.creds);
   const handler = mcpHandler({ db, origin: new URL(request.url).origin, demo, dataforseo: ws.creds.dataforseo, org: ws.id, payer: { id: ws.id, plan: ws.plan, creds: ws.creds }, creds: ws.creds, keys: ws.keys });

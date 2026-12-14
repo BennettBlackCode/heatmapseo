@@ -40,13 +40,14 @@ export const unitsMonth = (now = Date.now()) => new Date(now).toISOString().slic
 
 const newId = () => crypto.randomUUID().replace(/-/g, "");
 
+/** A workspace. Its plan is the stored one, or selfhost on an install without billing, which has no plans. */
 export async function loadOrg(db: D1, id: string, now = Date.now()): Promise<OrgRow | null> {
   const row = await db
     .prepare("SELECT id, name, slug, plan, scans_used, units_month, units_used FROM organization WHERE id = ?1")
     .bind(id)
     .first<{ id: string; name: string; slug: string; plan: string; scans_used: number; units_month: string | null; units_used: number | null }>();
   if (!row) return null;
-  return { id: row.id, name: row.name, slug: row.slug, plan: toPlan(row.plan), scansUsed: row.scans_used ?? 0, monthUsed: row.units_month === unitsMonth(now) ? (row.units_used ?? 0) : 0 };
+  return { id: row.id, name: row.name, slug: row.slug, plan: billingOn() ? toPlan(row.plan) : "selfhost", scansUsed: row.scans_used ?? 0, monthUsed: row.units_month === unitsMonth(now) ? (row.units_used ?? 0) : 0 };
 }
 
 export async function orgPlan(db: D1, id: string): Promise<Plan> {
@@ -296,7 +297,7 @@ export async function claimScan(db: D1, orgId: string, plan: Plan, keys: ScanKey
   // Grids bigger than the platform's limit run only on the workspace's own key.
   if (gridSize > rulesFor(plan).maxGrid) {
     if (keys.own) return { key: "own", allowance: { kind: "none" } };
-    return { refusal: scanRefusal(plan, { gridSize, units, used: 0, billing: billingOn(), now }) ?? "That grid is too big for this plan." };
+    return { refusal: scanRefusal(plan, { gridSize, units, used: 0, now }) ?? "That grid is too big for this plan." };
   }
   if (keys.platform) {
     const a = allowance(plan, true);
@@ -306,7 +307,7 @@ export async function claimScan(db: D1, orgId: string, plan: Plan, keys: ScanKey
   if (!keys.platform) return { refusal: "This workspace has no DataForSEO key, so the scan can't run." };
   const a = allowance(plan, true);
   const org = await loadOrg(db, orgId, now);
-  return { refusal: scanRefusal(plan, { gridSize, units, used: org ? allowanceUsed(a, org) : 0, billing: billingOn(), now }) ?? "No scans left this month." };
+  return { refusal: scanRefusal(plan, { gridSize, units, used: org ? allowanceUsed(a, org) : 0, now }) ?? "No scans left this month." };
 }
 
 /** Load a workspace's saved settings and resolve its keys. */

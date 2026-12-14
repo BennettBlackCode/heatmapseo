@@ -1,5 +1,4 @@
 import { getSettingsDb } from "@/lib/server/app-settings";
-import { billingOn } from "@/lib/server/billing-env";
 import { json } from "@/lib/server/db";
 import { can, lockedMessage } from "@/lib/server/entitlements";
 import { assertBudget, charge } from "@/lib/server/spend";
@@ -34,7 +33,7 @@ function refFrom(v: unknown): BusinessRef | null {
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "gbp-audit")) return json({ error: lockedMessage("gbp-audit", billingOn()), upgrade: true }, 403);
+  if (!can(ws.plan, "gbp-audit")) return json({ error: lockedMessage("gbp-audit"), upgrade: true }, 403);
   let body: Partial<GbpAuditInput>;
   try {
     body = (await request.json()) as Partial<GbpAuditInput>;

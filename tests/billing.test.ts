@@ -1,3 +1,4 @@
+import "./hosted.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applySubscription, encodeForm, verifySignature } from "../lib/server/billing";

@@ -1,8 +1,7 @@
-import { billingOn } from "@/lib/server/billing-env";
 import { getDb, json, noStore, SCAN_ID } from "@/lib/server/db";
 import { scanUpsert } from "@/lib/server/d1";
 import { isScanLike } from "@/tools/geogrid/scan";
-import { INSTANT_NEEDS_OWN_KEY, scanRefusal } from "@/lib/server/entitlements";
+import { INSTANT_NEEDS_OWN_KEY, instantAllowed, scanRefusal } from "@/lib/server/entitlements";
 import { apiWorkspace } from "@/lib/server/workspace";
 
 export const dynamic = "force-dynamic";
@@ -55,11 +54,11 @@ export async function PUT(request: Request, ctx: Ctx) {
   if (owner && owner.org_id !== ws.id) return json({ error: "Not found" }, 404);
   if (!owner && scan.provider !== "mock") {
     // A scan the browser runs is an Instant scan (DataForSEO's live endpoint, about 3× the queued price),
-    // so it runs only on the workspace's own key and isn't counted. Included scans run Standard.
-    const refused = scanRefusal(ws.plan, { gridSize: scan.grid.size, units: 0, repeats: scan.schedule !== "once", used: 0, ownKey: !!ws.keys.own, billing: billingOn() });
+    // so it runs only on the workspace's own key (or a self-host's) and isn't counted. Included scans run Standard.
+    const refused = scanRefusal(ws.plan, { gridSize: scan.grid.size, units: 0, repeats: scan.schedule !== "once", used: 0, ownKey: !!ws.keys.own });
     if (refused) return json({ error: refused, upgrade: true }, 403);
-    if (!ws.keys.own) return json({ error: INSTANT_NEEDS_OWN_KEY, upgrade: true }, 403);
-    scan.key = "own";
+    if (!instantAllowed(ws.plan, !!ws.keys.own)) return json({ error: INSTANT_NEEDS_OWN_KEY, upgrade: true }, 403);
+    scan.key = ws.keys.own ? "own" : "platform";
   }
   await scanUpsert(db, ws.id, scan).run();
   return json({ ok: true });

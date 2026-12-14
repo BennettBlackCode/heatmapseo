@@ -1,4 +1,3 @@
-import { billingOn } from "@/lib/server/billing-env";
 import { getDb, noStore } from "@/lib/server/db";
 import { queuedScan } from "@/lib/server/scheduler";
 import { nudgeScheduler } from "@/lib/server/scheduler-nudge";
@@ -72,7 +71,7 @@ export async function POST(request: Request) {
   const mock = getProvider(ws.creds).id === "mock";
   // The plan's limits: grid size and repeats here; the scans themselves, counted in 9×9 scans, by claimScan.
   // The run goes on the plan's included scans (our key) while they last, then the workspace's own key. Demo data is free.
-  const refused = scanRefusal(ws.plan, { gridSize: grid.size, units: 0, repeats: schedule !== "once", used: 0, ownKey: !!ws.keys.own || ws.keys.demo, billing: billingOn() });
+  const refused = scanRefusal(ws.plan, { gridSize: grid.size, units: 0, repeats: schedule !== "once", used: 0, ownKey: !!ws.keys.own || ws.keys.demo });
   if (refused) return Response.json({ error: refused, upgrade: true }, { status: 403, headers: noStore });
   const units = scanUnits(points) * keywords.length * sources.length;
   let claim: ScanClaim | null = null;

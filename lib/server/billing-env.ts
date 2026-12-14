@@ -9,5 +9,5 @@ export const billingEnv = (): BillingEnv => ({
   STRIPE_PRICE_PORTAL_DOMAIN: envOnly("STRIPE_PRICE_PORTAL_DOMAIN"),
 });
 
-/** Stripe is set up on this install (the hosted app). A self-host has no checkout, so it shows no price. */
+/** Stripe is set up on this install (the hosted app). Without it (a self-host) there are no plans: see loadOrg. */
 export const billingOn = () => billingReady(billingEnv());

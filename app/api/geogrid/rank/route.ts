@@ -4,7 +4,7 @@ import { capMessage, charge, monthKey, readBudget } from "@/lib/server/spend";
 import { estimateCost } from "@/tools/geogrid/grid";
 import { getProvider } from "@/tools/geogrid/providers";
 import { DEFAULT_ZOOM, POINTS_PER_REQUEST, type RankRequest } from "@/tools/geogrid/providers/provider";
-import { INSTANT_NEEDS_OWN_KEY } from "@/lib/server/entitlements";
+import { INSTANT_NEEDS_OWN_KEY, instantAllowed } from "@/lib/server/entitlements";
 import { apiWorkspace } from "@/lib/server/workspace";
 
 export const dynamic = "force-dynamic";
@@ -54,8 +54,8 @@ export async function POST(request: Request) {
   const db = provider.id === "mock" ? null : await getSettingsDb();
   const scanId = typeof body.scanId === "string" && SCAN_ID.test(body.scanId) ? body.scanId : null;
   // Instant points run only on the workspace's own key: never on the platform's, whose scans are
-  // counted and run Standard (queued) through POST /api/geogrid/scans.
-  if (db && ws.creds.source !== "own") return Response.json({ error: INSTANT_NEEDS_OWN_KEY, upgrade: true }, { status: 403 });
+  // counted and run Standard (queued) through POST /api/geogrid/scans. A self-host's key is its own.
+  if (db && !instantAllowed(ws.plan, ws.creds.source === "own")) return Response.json({ error: INSTANT_NEEDS_OWN_KEY, upgrade: true }, { status: 403 });
   if (db) {
     const refused = capMessage(await readBudget(db, ws), estimateCost(points.length, 1, depth, "live", source).usd);
     if (refused) return Response.json({ error: refused }, { status: 402 });

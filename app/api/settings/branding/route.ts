@@ -1,6 +1,5 @@
 import { crossSite, getSettingsDb } from "@/lib/server/app-settings";
 import { BrandingInputError } from "@/lib/branding/types";
-import { billingOn } from "@/lib/server/billing-env";
 import { readBranding, saveBranding } from "@/lib/server/branding";
 import { json } from "@/lib/server/db";
 import { can, lockedMessage } from "@/lib/server/entitlements";
@@ -21,7 +20,7 @@ export async function PUT(request: Request) {
   if (crossSite(request)) return json({ error: "Cross-site request refused" }, 403);
   const ws = await apiWorkspace(MANAGERS);
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "branding")) return json({ error: lockedMessage("branding", billingOn()), upgrade: true }, 403);
+  if (!can(ws.plan, "branding")) return json({ error: lockedMessage("branding"), upgrade: true }, 403);
   const db = await getSettingsDb();
   if (!db) return json({ error: "Branding needs server storage: a D1 database with its migrations applied." }, 501);
   const body = (await request.json().catch(() => null)) as unknown;

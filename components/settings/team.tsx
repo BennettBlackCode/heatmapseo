@@ -53,10 +53,11 @@ export function Team() {
   }, [load]);
 
   if (!ws) return null;
-  if (ws.seats <= 1) return <LockedCard feature="team" />;
+  // seats is null on a self-host, which has no plans and so no seat limit.
+  if (ws.seats !== null && ws.seats <= 1) return <LockedCard feature="team" />;
   const manager = ws.role === "owner" || ws.role === "admin";
   const used = (members?.length ?? 0) + invites.length;
-  const full = used >= ws.seats;
+  const full = ws.seats !== null && used >= ws.seats;
 
   const act = async (key: string, run: () => Promise<{ error: { message?: string; status?: number } | null }>, done: string) => {
     setBusy(key);
@@ -69,7 +70,11 @@ export function Team() {
 
   return (
     <section aria-label="Team" className={`${card} p-5`}>
-      <CardHead title="Team" tip="Everyone here shares the workspace: its scans, clients, reports, keys and spend. Owners and admins manage keys, spend and people. Pending invitations hold a seat until they're accepted or cancelled." right={<Pill tone={full ? "warn" : "plain"}>{`${used} of ${ws.seats} seats`}</Pill>} />
+      <CardHead
+        title="Team"
+        tip={`Everyone here shares the workspace: its scans, clients, reports, keys and spend. Owners and admins manage keys, spend and people.${ws.seats === null ? "" : " Pending invitations hold a seat until they're accepted or cancelled."}`}
+        right={ws.seats === null ? undefined : <Pill tone={full ? "warn" : "plain"}>{`${used} of ${ws.seats} seats`}</Pill>}
+      />
 
       <ul className="mt-4 divide-y divide-border">
         {(members ?? []).map((m) => {

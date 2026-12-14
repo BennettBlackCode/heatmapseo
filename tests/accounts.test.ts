@@ -1,3 +1,4 @@
+import "./hosted.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { authOptions } from "../lib/server/auth";
@@ -43,12 +44,12 @@ function scan(id: string) {
 /* ───────────── Entitlements ───────────── */
 
 test("free: 3 scans, 9×9, no repeats", () => {
-  assert.equal(scanRefusal("free", { billing: true, gridSize: 7, units: 1, used: 0 }), null);
-  assert.equal(scanRefusal("free", { billing: true, gridSize: 7, units: 3, used: 0 }), null, "all three at once");
-  assert.match(scanRefusal("free", { billing: true, gridSize: 11, units: 1, used: 0 })!, /up to 9×9/);
-  assert.match(scanRefusal("free", { billing: true, gridSize: 7, units: 1, used: 3 })!, /used your 3 free scans\. Upgrade to Pro for \$39\/mo for 300 scans a month/);
-  assert.match(scanRefusal("free", { billing: true, gridSize: 7, units: 2, used: 2 })!, /1 free scan left, and this makes 2/);
-  assert.match(scanRefusal("free", { billing: true, gridSize: 7, units: 1, used: 0, repeats: true })!, /Repeating scans are on the Pro plan/);
+  assert.equal(scanRefusal("free", { gridSize: 7, units: 1, used: 0 }), null);
+  assert.equal(scanRefusal("free", { gridSize: 7, units: 3, used: 0 }), null, "all three at once");
+  assert.match(scanRefusal("free", { gridSize: 11, units: 1, used: 0 })!, /up to 9×9/);
+  assert.match(scanRefusal("free", { gridSize: 7, units: 1, used: 3 })!, /used your 3 free scans\. Upgrade to Pro for \$39\/mo for 300 scans a month/);
+  assert.match(scanRefusal("free", { gridSize: 7, units: 2, used: 2 })!, /1 free scan left, and this makes 2/);
+  assert.match(scanRefusal("free", { gridSize: 7, units: 1, used: 0, repeats: true })!, /Repeating scans are on the Pro plan/);
 });
 
 test("scans count in 9×9s: 7×7 is 1, 13×13 is 3, 21×21 is 6", () => {
@@ -69,15 +70,15 @@ test("pro: 300 a month on our key up to 9×9; its own key: unlimited, up to 21×
   assert.equal(maxGridFor("pro", false), 9);
   assert.equal(maxGridFor("pro", true), 21);
   assert.equal(maxGridFor("free", true), 9, "free never gets bigger grids");
-  assert.equal(scanRefusal("pro", { billing: true, gridSize: 9, units: 1, used: 299, now }), null, "exactly fits");
-  assert.match(scanRefusal("pro", { billing: true, gridSize: 11, units: 0, used: 0 })!, /bigger than 9×9 run on your own DataForSEO key/);
-  assert.equal(scanRefusal("pro", { billing: true, gridSize: 21, units: 0, used: 0, ownKey: true }), null);
-  assert.match(scanRefusal("pro", { billing: true, gridSize: 23, units: 0, used: 0, ownKey: true })!, /up to 21×21/);
-  assert.equal(scanRefusal("pro", { billing: true, gridSize: 9, units: 1, used: 0, repeats: true }), null, "Pro repeats");
-  assert.match(scanRefusal("pro", { billing: true, gridSize: 9, units: 2, used: 299, now })!, /1 scan left this month, and this needs 2\. Connect your own DataForSEO key.*Jan 1/);
-  assert.match(scanRefusal("pro", { billing: true, gridSize: 9, units: 1, used: 300, now })!, /300 included scans\. Connect your own DataForSEO key/);
-  assert.equal(scanRefusal("pro", { billing: true, gridSize: 21, units: 60, used: 300, onPlatform: false, ownKey: true }), null, "own key: unlimited");
-  assert.equal(scanRefusal("lifetime", { billing: true, gridSize: 21, units: 20, used: 10_000, repeats: true, onPlatform: false, ownKey: true }), null);
+  assert.equal(scanRefusal("pro", { gridSize: 9, units: 1, used: 299, now }), null, "exactly fits");
+  assert.match(scanRefusal("pro", { gridSize: 11, units: 0, used: 0 })!, /bigger than 9×9 run on your own DataForSEO key/);
+  assert.equal(scanRefusal("pro", { gridSize: 21, units: 0, used: 0, ownKey: true }), null);
+  assert.match(scanRefusal("pro", { gridSize: 23, units: 0, used: 0, ownKey: true })!, /up to 21×21/);
+  assert.equal(scanRefusal("pro", { gridSize: 9, units: 1, used: 0, repeats: true }), null, "Pro repeats");
+  assert.match(scanRefusal("pro", { gridSize: 9, units: 2, used: 299, now })!, /1 scan left this month, and this needs 2\. Connect your own DataForSEO key.*Jan 1/);
+  assert.match(scanRefusal("pro", { gridSize: 9, units: 1, used: 300, now })!, /300 included scans\. Connect your own DataForSEO key/);
+  assert.equal(scanRefusal("pro", { gridSize: 21, units: 60, used: 300, onPlatform: false, ownKey: true }), null, "own key: unlimited");
+  assert.equal(scanRefusal("lifetime", { gridSize: 21, units: 20, used: 10_000, repeats: true, onPlatform: false, ownKey: true }), null);
 });
 
 test("old Starter and Agency workspaces read as Pro", () => {
@@ -93,64 +94,24 @@ test("tools, schedules and seats by plan", () => {
     assert.equal(can("lifetime", f), true, f);
     assert.equal(can("pro", f), true, f);
   }
-  assert.match(lockedMessage("gbp-audit", true), /on the Pro plan\. Upgrade for \$39\/mo/);
+  assert.match(lockedMessage("gbp-audit"), /on the Pro plan\. Upgrade for \$39\/mo/);
   assert.equal(rulesFor("pro").badge, false);
   assert.equal(rulesFor("pro").seats, 5);
   assert.equal(can("free", "geogrid"), true);
   assert.equal(rulesFor("free").badge, true);
   assert.equal(rulesFor("lifetime").badge, false);
-  assert.match(scheduleRefusal("free", 0, true)!, /Pro/);
-  assert.equal(scheduleRefusal("lifetime", 99, true), null);
-  assert.match(scheduleRefusal("lifetime", 100, true)!, /fair-use limit of 100/);
+  assert.match(scheduleRefusal("free", 0)!, /Pro/);
+  assert.equal(scheduleRefusal("lifetime", 99), null);
+  assert.match(scheduleRefusal("lifetime", 100)!, /fair-use limit of 100/);
 });
 
 test("the seat cap counts pending invitations", () => {
-  assert.equal(seatRefusal("lifetime", 1, 3, true), null, "4 of 5");
-  assert.equal(seatRefusal("lifetime", 4, 0, true), null);
-  assert.match(seatRefusal("lifetime", 1, 4, true)!, /All 5 seats are taken/, "1 member + 4 invited = 5");
-  assert.match(seatRefusal("lifetime", 5, 0, true)!, /All 5 seats/);
-  assert.match(seatRefusal("free", 1, 0, true)!, /Team members are on the Pro plan/, "free is one seat");
-  assert.equal(seatRefusal("pro", 1, 3, true), null);
-});
-
-test("a self-host (no Stripe) gets refusals with no price that say who sets its plans", () => {
-  const refusals = [
-    scanRefusal("free", { billing: false, gridSize: 11, units: 1, used: 0 })!,
-    scanRefusal("free", { billing: false, gridSize: 7, units: 1, used: 3 })!,
-    scanRefusal("free", { billing: false, gridSize: 7, units: 2, used: 2 })!,
-    scanRefusal("free", { billing: false, gridSize: 7, units: 1, used: 0, repeats: true })!,
-    lockedMessage("gbp-audit", false),
-    lockedMessage("reviews", false),
-    scheduleRefusal("free", 0, false)!,
-    seatRefusal("free", 1, 0, false)!,
-  ];
-  for (const m of refusals) {
-    assert.doesNotMatch(m, /\$|on us/i, m);
-    assert.match(m, /Plans on this install are set by its admin\.$/, m);
-  }
-  assert.equal(refusals[1], "You've used your 3 free scans. Upgrade to Pro for 300 scans a month. Plans on this install are set by its admin.");
-  assert.equal(refusals[4], "The GBP audit is on the Pro plan. Plans on this install are set by its admin.");
-  // With Stripe set up the same refusals keep the price.
-  assert.match(scanRefusal("free", { billing: true, gridSize: 11, units: 1, used: 0 })!, /Upgrade to Pro for \$39\/mo for 9×9 grids, or bigger on your own key\.$/);
-  assert.match(seatRefusal("free", 1, 0, true)!, /Upgrade for \$39\/mo to unlock them\.$/);
-});
-
-test("the free usage cap names Pro's price only where Stripe is set up", async () => {
-  const STRIPE = ["STRIPE_SECRET_KEY", "STRIPE_PRICE_PRO"] as const;
-  const saved = STRIPE.map((k) => process.env[k]);
-  const now = Date.UTC(2026, 11, 1, 12);
-  const db = memoryDb();
-  await charge(db, "org-a", "geogrid", "scan-1", 0.9, now);
-  const budget = await readBudget(db, { id: "org-a", plan: "free" }, now);
-  try {
-    for (const k of STRIPE) delete process.env[k];
-    assert.equal(capMessage(budget, 0.2), "This workspace has reached this month's free usage. Upgrade to Pro for 300 scans a month. Plans on this install are set by its admin.");
-    process.env.STRIPE_SECRET_KEY = "placeholder";
-    process.env.STRIPE_PRICE_PRO = "price_placeholder";
-    assert.equal(capMessage(budget, 0.2), "This workspace has reached this month's free usage. Upgrade to Pro for $39/mo for 300 scans a month.");
-  } finally {
-    STRIPE.forEach((k, i) => (saved[i] === undefined ? delete process.env[k] : (process.env[k] = saved[i])));
-  }
+  assert.equal(seatRefusal("lifetime", 1, 3), null, "4 of 5");
+  assert.equal(seatRefusal("lifetime", 4, 0), null);
+  assert.match(seatRefusal("lifetime", 1, 4)!, /All 5 seats are taken/, "1 member + 4 invited = 5");
+  assert.match(seatRefusal("lifetime", 5, 0)!, /All 5 seats/);
+  assert.match(seatRefusal("free", 1, 0)!, /Team members are on the Pro plan/, "free is one seat");
+  assert.equal(seatRefusal("pro", 1, 3), null);
 });
 
 test("a plan's platform ceiling caps spend on our key, whatever the workspace set; its own key isn't capped by it", () => {

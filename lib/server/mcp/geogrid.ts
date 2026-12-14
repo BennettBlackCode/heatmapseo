@@ -19,7 +19,6 @@ import { fromSummary, parseSources, sourceOf, SOURCE_LABEL, variantLabel, type S
 import { isTimeZone, repeatLabel, runsPerMonth } from "@/tools/geogrid/schedule";
 import type { Business, Device, GridSpec, RepeatRule, Scan, ScanSource } from "@/tools/geogrid/types";
 import { heatmapseoSecret, workerEnv } from "../app-settings";
-import { billingOn } from "../billing-env";
 import { SCAN_ID } from "../db";
 import { queuedScan, runScheduler } from "../scheduler";
 import { scanUnits, scheduleRefusal } from "../entitlements";
@@ -350,7 +349,7 @@ const scheduleScan = tool({
     const rule: RepeatRule = { every: args.every, unit: args.unit, start: args.start ?? new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), time: args.time };
     const existing = await ctx.db.prepare("SELECT active FROM schedules WHERE org_id = ?1 AND business_key = ?2 AND keyword = ?3").bind(ctx.org, scan.business.id, scan.keyword).first<{ active: number }>();
     if (!existing?.active) {
-      const refused = scheduleRefusal(ctx.payer.plan, await activeSchedules(ctx.db, ctx.org), billingOn());
+      const refused = scheduleRefusal(ctx.payer.plan, await activeSchedules(ctx.db, ctx.org));
       if (refused) throw new ToolError(refused);
     }
     let saved;

@@ -19,7 +19,6 @@
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { organization } from "better-auth/plugins/organization";
-import { billingOn } from "./billing-env";
 import type { D1 } from "./d1";
 import { brandOf, emailSender, invitation, resetPassword, verifyEmail, type EmailEnv } from "./email";
 import { rulesFor, seatRefusal } from "./entitlements";
@@ -109,14 +108,14 @@ export function authOptions(db: D1, env: AuthEnv) {
           beforeCreateInvitation: async ({ invitation: inv }) => {
             const plan = await orgPlan(db, inv.organizationId);
             const { members, pending } = await seatsInUse(db, inv.organizationId, inv.email);
-            const refused = seatRefusal(plan, members, pending, billingOn());
+            const refused = seatRefusal(plan, members, pending);
             if (refused) throw new APIError("FORBIDDEN", { message: refused });
           },
           beforeAddMember: async ({ member }) => {
             const plan = await orgPlan(db, member.organizationId);
             const { members } = await seatsInUse(db, member.organizationId);
             // The joining person's own invitation held their seat, so only members count here.
-            const refused = seatRefusal(plan, members, 0, billingOn());
+            const refused = seatRefusal(plan, members, 0);
             if (refused) throw new APIError("FORBIDDEN", { message: refused });
           },
         },

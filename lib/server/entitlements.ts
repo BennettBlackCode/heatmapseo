@@ -13,6 +13,12 @@
  *             with grids up to 21×21.
  *   lifetime  The same as Pro, granted by hand (early buyers, the legacy
  *             workspace). Never sold by checkout and never changed by billing.
+ *   selfhost  An install without billing (no Stripe) has no plans at all, so
+ *             every workspace on it reads as this one (tenant.ts loadOrg):
+ *             every tool, any number of seats and repeating scans, no badge,
+ *             grids up to 21×21 and Instant scans on the install's own
+ *             DataForSEO key, and nothing counted. Never stored or sold. Only
+ *             a workspace's own monthly spend cap still applies.
  *
  * Included scans are counted in 9×9 scans (SCAN_POINTS points). They reset at
  * the start of each calendar month (UTC) and don't roll over. Standard scans
@@ -31,11 +37,12 @@
  *
  * No Next.js imports: tests and the cron scheduler load this.
  */
-export type Plan = "free" | "pro" | "lifetime";
+export type Plan = "free" | "pro" | "lifetime" | "selfhost";
 
 /** The plan checkout sells. */
 export type PaidPlan = "pro";
 
+/** The plans a workspace can be set to (selfhost isn't one: it comes from the install). */
 export const PLANS: readonly Plan[] = ["free", "pro", "lifetime"];
 
 export const isPlan = (v: unknown): v is Plan => v === "free" || v === "pro" || v === "lifetime";
@@ -91,6 +98,7 @@ export const RULES: Record<Plan, PlanRules> = {
   free: { name: "Free", price: null, seats: 1, scans: 3, included: 0, maxGrid: 9, ownKeyMaxGrid: 9, schedules: 0, badge: true, platformKey: true, ownKey: false, platformCapUsd: 1, features: ["geogrid"] },
   pro: { name: "Pro", price: "$39/mo", ...PRO },
   lifetime: { name: "Lifetime", price: null, ...PRO },
+  selfhost: { ...PRO, name: "Self-hosted", price: null, seats: Infinity, included: 0, maxGrid: 21, schedules: Infinity, platformCapUsd: null },
 };
 
 export const PRO_PRICE = RULES.pro.price!;
@@ -110,7 +118,12 @@ export const maxGridFor = (plan: Plan, ownKey: boolean) => {
   return ownKey && r.ownKey ? r.ownKeyMaxGrid : r.maxGrid;
 };
 
-/** Instant scans cost about 3× Standard, so they only run on a workspace's own key. */
+/**
+ * Instant scans cost about 3× Standard, so on a plan they only run on a workspace's own key.
+ * A self-host's key is its own money, so there they run on it too.
+ */
+export const instantAllowed = (plan: Plan, ownKey: boolean) => ownKey || plan === "selfhost";
+
 export const INSTANT_NEEDS_OWN_KEY = "Instant scans run on your own DataForSEO key. Pick Standard: it uses your plan's included scans, and results arrive in a few minutes.";
 
 /** Points in one counted scan: a 9×9 grid. */
@@ -129,13 +142,13 @@ export function resetsOn(now = Date.now()) {
 /**
  * Which count a scan comes out of: Free's lifetime scans, a paid plan's
  * monthly included scans while it runs on the platform's key, or nothing
- * (its own key, or demo data).
+ * (its own key, demo data, or a self-host).
  */
 export type Allowance = { kind: "lifetime" | "monthly"; max: number } | { kind: "none" };
 
 export function allowance(plan: Plan, onPlatform: boolean): Allowance {
   const r = rulesFor(plan);
-  if (!onPlatform) return { kind: "none" };
+  if (!onPlatform || plan === "selfhost") return { kind: "none" };
   if (Number.isFinite(r.scans)) return { kind: "lifetime", max: r.scans };
   return { kind: "monthly", max: r.included };
 }
@@ -158,21 +171,9 @@ export const featureName = (f: Feature) => FEATURE_NAME[f];
 
 const SINGULAR: readonly Feature[] = ["gbp-audit", "branding", "own-keys", "ai-visibility"];
 
-/**
- * Refusals name Pro's price only where checkout sells it (`billing`: Stripe is
- * set up). A self-host has no price, so they say who sets its plans instead.
- */
-const SET_BY_ADMIN = "Plans on this install are set by its admin.";
-const forPrice = (billing: boolean) => (billing ? ` for ${PRO_PRICE}` : "");
-const byAdmin = (billing: boolean) => (billing ? "" : ` ${SET_BY_ADMIN}`);
-
-/** What a Free workspace out of scans is told to do. */
-export const upgradeForScans = (billing: boolean) => `Upgrade to Pro${forPrice(billing)} for 300 scans a month.${byAdmin(billing)}`;
-
-export const lockedMessage = (f: Feature, billing: boolean) => {
+export const lockedMessage = (f: Feature) => {
   const one = SINGULAR.includes(f);
-  const what = `${FEATURE_NAME[f]} ${one ? "is" : "are"} on the Pro plan.`;
-  return billing ? `${what} Upgrade for ${PRO_PRICE} to unlock ${one ? "it" : "them"}.` : `${what} ${SET_BY_ADMIN}`;
+  return `${FEATURE_NAME[f]} ${one ? "is" : "are"} on the Pro plan. Upgrade for ${PRO_PRICE} to unlock ${one ? "it" : "them"}.`;
 };
 
 /** Thrown when a plan doesn't allow something. Routes answer 403 with `upgrade: true`. */
@@ -186,8 +187,8 @@ export class EntitlementError extends Error {
 }
 
 /** Throws EntitlementError when the plan lacks `feature`. */
-export function assertFeature(plan: Plan, feature: Feature, billing: boolean) {
-  if (!can(plan, feature)) throw new EntitlementError(lockedMessage(feature, billing));
+export function assertFeature(plan: Plan, feature: Feature) {
+  if (!can(plan, feature)) throw new EntitlementError(lockedMessage(feature));
 }
 
 export interface ScanAsk {
@@ -203,8 +204,6 @@ export interface ScanAsk {
   onPlatform?: boolean;
   /** The workspace has its own DataForSEO key connected (or runs on demo data): bigger grids allowed. */
   ownKey?: boolean;
-  /** Stripe is set up on this install, so a refusal may name Pro's price. */
-  billing: boolean;
   now?: number;
 }
 
@@ -215,18 +214,18 @@ export function scanRefusal(plan: Plan, ask: ScanAsk): string | null {
   const r = rulesFor(plan);
   const max = maxGridFor(plan, !!ask.ownKey);
   if (ask.gridSize > max) {
-    if (!r.ownKey) return `Free scans grids up to ${max}×${max}. Upgrade to Pro${forPrice(ask.billing)} for 9×9 grids, or bigger on your own key.${byAdmin(ask.billing)}`;
+    if (!r.ownKey) return `Free scans grids up to ${max}×${max}. Upgrade to Pro for ${PRO_PRICE} for 9×9 grids, or bigger on your own key.`;
     if (max < r.ownKeyMaxGrid) return `Grids bigger than ${max}×${max} run on your own DataForSEO key. Connect it in Settings for grids up to ${r.ownKeyMaxGrid}×${r.ownKeyMaxGrid}.`;
     return `Grids go up to ${max}×${max}.`;
   }
-  if (ask.repeats && !can(plan, "schedules")) return lockedMessage("schedules", ask.billing);
+  if (ask.repeats && !can(plan, "schedules")) return lockedMessage("schedules");
   const a = allowance(plan, ask.onPlatform ?? true);
   if (a.kind === "none" || ask.used + ask.units <= a.max) return null;
   const left = Math.max(0, a.max - ask.used);
   if (a.kind === "lifetime") {
     return left
-      ? `${plural(left, "free scan")} left, and this makes ${ask.units}. Pick fewer keywords, or upgrade to Pro${forPrice(ask.billing)} for 300 scans a month.${byAdmin(ask.billing)}`
-      : `You've used your ${a.max} free scans. ${upgradeForScans(ask.billing)}`;
+      ? `${plural(left, "free scan")} left, and this makes ${ask.units}. Pick fewer keywords, or upgrade to Pro for ${PRO_PRICE} for 300 scans a month.`
+      : `You've used your ${a.max} free scans. Upgrade to Pro for ${PRO_PRICE} for 300 scans a month.`;
   }
   const resets = `They start again on ${resetsOn(ask.now)}.`;
   const way = "Connect your own DataForSEO key in Settings for unlimited scans.";
@@ -234,17 +233,17 @@ export function scanRefusal(plan: Plan, ask: ScanAsk): string | null {
 }
 
 /** Why another repeating scan can't be added, or null. `active` is how many are on now. */
-export function scheduleRefusal(plan: Plan, active: number, billing: boolean): string | null {
-  if (!can(plan, "schedules")) return lockedMessage("schedules", billing);
+export function scheduleRefusal(plan: Plan, active: number): string | null {
+  if (!can(plan, "schedules")) return lockedMessage("schedules");
   const max = rulesFor(plan).schedules;
   return active >= max ? `That's the fair-use limit of ${max} active repeating scans. Pause or delete one first.` : null;
 }
 
 /** Why another person can't be invited or join, or null. Pending invitations hold a seat. */
-export function seatRefusal(plan: Plan, members: number, pending: number, billing: boolean): string | null {
+export function seatRefusal(plan: Plan, members: number, pending: number): string | null {
   const seats = rulesFor(plan).seats;
   if (members + pending < seats) return null;
-  if (seats <= 1) return lockedMessage("team", billing);
+  if (seats <= 1) return lockedMessage("team");
   return `All ${seats} seats are taken (pending invitations count). Remove someone or cancel an invitation first.`;
 }
 

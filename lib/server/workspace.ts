@@ -20,7 +20,7 @@ import { getDb, json, type D1 } from "./db";
 import { allowance, can, EntitlementError, lockedMessage, maxGridFor, resetsOn, rulesFor, type Plan } from "./entitlements";
 import { verifyApiKey } from "./api-keys";
 import { billingReady } from "./billing";
-import { billingEnv, billingOn } from "./billing-env";
+import { billingEnv } from "./billing-env";
 import { saasReady } from "./portal-domains";
 import { saasEnv } from "./saas-env";
 import { bearerKey } from "./gate";
@@ -158,7 +158,7 @@ export async function apiWorkspace(roles?: Role[]): Promise<Workspace | Response
     if (!db || !owner) return json({ error: "This API key is not valid. It may have been revoked: make a new one in Settings → API keys." }, 401);
     const kws = await keyWorkspace(db, owner.orgId);
     if (!kws) return json({ error: "This API key's workspace no longer exists." }, 401);
-    if (!can(kws.plan, "agents")) return json({ error: lockedMessage("agents", billingOn()), upgrade: true }, 403);
+    if (!can(kws.plan, "agents")) return json({ error: lockedMessage("agents"), upgrade: true }, 403);
     if (roles && !roles.includes(kws.role)) return json({ error: "An API key can't do that. Sign in as the workspace's owner or an admin." }, 403);
     return kws;
   }
@@ -204,10 +204,11 @@ export function workspaceView(ws: Workspace) {
     maxGrid: maxGridFor(ws.plan, !!ws.keys.own || ws.keys.demo),
     /** Largest grid on the included scans (HeatmapSEO's key). */
     platformMaxGrid: rules.maxGrid,
-    seats: rules.seats,
+    /** Members allowed, pending invitations included; null for no limit (a self-host). */
+    seats: Number.isFinite(rules.seats) ? rules.seats : null,
     user: ws.user,
     admin: isAdminEmail(ws.user.email),
-    /** Stripe is set up on this install. Without it (a self-host) plans are set by hand, at /admin or with scripts/set-plan.sh. */
+    /** Stripe is set up on this install. Without it (a self-host) there are no plans: every workspace has everything, and nothing about plans or billing is shown. */
     billing: billingReady(billingEnv()),
     /** Custom portal domains are set up on this install (Cloudflare for SaaS). */
     portalDomains: saasReady(saasEnv()),

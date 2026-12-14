@@ -1,4 +1,3 @@
-import { billingOn } from "@/lib/server/billing-env";
 import { createRun, getCitationDb, listSummaries, NO_DB } from "@/lib/server/citations";
 import { getSettingsDb } from "@/lib/server/app-settings";
 import { json, noStore } from "@/lib/server/db";
@@ -34,7 +33,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "citations")) return json({ error: lockedMessage("citations", billingOn()), upgrade: true }, 403);
+  if (!can(ws.plan, "citations")) return json({ error: lockedMessage("citations"), upgrade: true }, 403);
   const db = await getCitationDb();
   if (!db) return json({ error: NO_DB }, 501);
   let body: Partial<CitationInput> & { maxCostUsd?: number };

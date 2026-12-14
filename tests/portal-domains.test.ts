@@ -1,3 +1,4 @@
+import "./hosted.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { applySubscription } from "../lib/server/billing";
