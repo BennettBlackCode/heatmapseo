@@ -49,8 +49,9 @@ next-env.d.ts
 !.dev.vars.example
 .claude/worktrees/
 
-# a self-host's own Wrangler config (pnpm run selfhost)
+# a self-host's own Wrangler config, and the options of a run that hasn't finished (pnpm run selfhost)
 wrangler.selfhost.jsonc
+.selfhost-run.json
 
 # Claude Code's local settings
 .claude/settings.local.json

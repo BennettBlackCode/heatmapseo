@@ -18,15 +18,17 @@
  *      ADMIN_EMAILS when you pass --admin. Secrets that are already set are never changed.
  *
  * Run it again any time, for example after `git pull`. It keeps your database, secrets and settings,
- * applies new migrations and redeploys.
+ * applies new migrations and redeploys. If a run stops partway (Cloudflare's API can time out), run the same
+ * command again: it picks up where it left off. Until a run finishes, its options are kept in .selfhost-run.json,
+ * so a plain `pnpm run selfhost` keeps them too.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, SELFHOST_CONFIG, selfhostConfig, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "./selfhost-config.mjs";
+import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, SELFHOST_CONFIG, SELFHOST_RUN, selfhostConfig, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "./selfhost-config.mjs";
 
 const USAGE = `Deploy HeatmapSEO to your own Cloudflare account.
 
@@ -45,10 +47,15 @@ Options:
   --dry-run             Show what would happen and the config it would write. Changes nothing.
   -h, --help            Show this help.
 
+If a run stops partway, run the same command again: it picks up where it left off. Until a run
+finishes, its options are kept in ${SELFHOST_RUN}, so plain \`pnpm run selfhost\` keeps them too.
+
 Log in first with: npx wrangler login`;
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+// HEATMAPSEO_SELFHOST_ROOT is for tests only: a scratch folder with a copy of wrangler.jsonc, to write the files in.
+const ROOT = process.env.HEATMAPSEO_SELFHOST_ROOT || join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG = join(ROOT, SELFHOST_CONFIG);
+const RUN = join(ROOT, SELFHOST_RUN);
 const WIN = process.platform === "win32";
 // HEATMAPSEO_SELFHOST_BIN is for tests only: a folder of stand-in wrangler and opennextjs-cloudflare commands.
 const bin = (name) => join(process.env.HEATMAPSEO_SELFHOST_BIN || join(ROOT, "node_modules", ".bin"), WIN ? `${name}.cmd` : name);
@@ -58,6 +65,8 @@ const stop = (message) => {
   throw new Stop(message);
 };
 const say = (line = "") => console.log(line);
+/** How a message about a failed step ends. */
+const AGAIN = "then run the same command again. It picks up where it left off, with the same options.";
 const step = (n, text) => say(`\n[${n}/6] ${text}`);
 
 function options() {
@@ -85,7 +94,7 @@ function options() {
 function run(cmd, args, env, input) {
   say(`$ ${[cmd.replace(`${ROOT}/node_modules/.bin/`, ""), ...args].join(" ")}`);
   const r = spawnSync(cmd, args, { cwd: ROOT, env, stdio: input === undefined ? "inherit" : ["pipe", "inherit", "inherit"], input, shell: WIN });
-  if (r.status !== 0) stop(`That step failed (exit code ${r.status ?? r.signal}). Fix the error above, then run \`pnpm run selfhost\` again: it picks up where it left off.`);
+  if (r.status !== 0) stop(`That step failed (exit code ${r.status ?? r.signal}). Fix the error above, ${AGAIN}`);
 }
 
 /** Runs a command and returns what it printed, for the JSON answers of wrangler. Null when it failed. */
@@ -131,8 +140,22 @@ async function predictedAddress(env, accountId, name) {
   }
 }
 
-function account(opt, previous) {
-  const chosen = opt.account ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? previous?.account_id;
+/** Options a run keeps for the next one until it finishes, so running the same command again, or a plain one, carries on. */
+const KEPT = ["name", "admin", "domain", "email-from"];
+
+/** What an unfinished run left in .selfhost-run.json, or null. One left by an install that has since been replaced isn't this one's. */
+function unfinishedRun(previous) {
+  if (!existsSync(RUN)) return null;
+  try {
+    const saved = JSON.parse(readFileSync(RUN, "utf8"));
+    return saved && typeof saved === "object" && !(previous && saved.name !== previous.name) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function account(opt, previous, saved) {
+  const chosen = opt.account ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? previous?.account_id ?? saved?.account;
   if (chosen) return chosen;
   const who = capture(bin("wrangler"), ["whoami", "--json"], process.env);
   if (!who.ok || !who.json?.loggedIn) stop("You're not logged in to Cloudflare. Run `npx wrangler login` (or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID), then run this again.");
@@ -146,12 +169,22 @@ function account(opt, previous) {
 }
 
 async function main() {
-  const opt = options();
-  if (opt.help) return say(USAGE);
+  const given = options();
+  if (given.help) return say(USAGE);
   if (!existsSync(bin("wrangler")) || !existsSync(bin("opennextjs-cloudflare"))) stop("Install the dependencies first: pnpm install");
 
   const hosted = parseJsonc(readFileSync(join(ROOT, "wrangler.jsonc"), "utf8"));
   const previous = existsSync(CONFIG) ? parseJsonc(readFileSync(CONFIG, "utf8")) : null;
+  // A run that stopped partway left its options behind. Options given now win, and the config already holds the name.
+  const saved = unfinishedRun(previous);
+  const carried = Object.fromEntries(KEPT.filter((k) => typeof saved?.[k] === "string" && given[k] === undefined && !(k === "name" && previous)).map((k) => [k, saved[k]]));
+  const opt = { ...given, ...carried };
+  if (Object.keys(carried).length)
+    say(
+      `The last run stopped before it finished, so this one carries on with its options: ${Object.entries(carried)
+        .map(([k, v]) => `--${k} ${/[\s"'<>]/.test(v) ? JSON.stringify(v) : v}`)
+        .join(" ")}\nPass an option to change one, or delete ${SELFHOST_RUN} to start over.`,
+    );
   // A first install gets a name of its own, never one another app (like the hosted "heatmapseo") already has.
   const name = opt.name ?? previous?.name ?? freshWorkerName(randomBytes(4));
   if (previous && opt.name && opt.name !== previous.name) stop(`${SELFHOST_CONFIG} is for the Worker "${previous.name}". To set up "${opt.name}" instead, delete ${SELFHOST_CONFIG} first. Your existing Worker and database stay on Cloudflare.`);
@@ -159,10 +192,13 @@ async function main() {
   const domain = opt.domain?.trim().toLowerCase();
   let url = domain ? `https://${domain}` : previous?.vars?.BETTER_AUTH_URL;
   const config = (database, accountId) => selfhostConfig(hosted, { name, accountId, database, url, domain, emailFrom: opt["email-from"], previous });
+  // Kept in .selfhost-run.json until this run finishes: the options, the account and the database it is creating.
+  const unfinished = { ...saved, ...Object.fromEntries(KEPT.filter((k) => typeof opt[k] === "string").map((k) => [k, opt[k]])), name };
+  const save = () => writeFileSync(RUN, `${JSON.stringify(unfinished, null, 2)}\n`);
 
   if (opt["dry-run"]) {
     // Checks the inputs the same way a real run does.
-    const draft = config({ name: dbName, id: "<your D1 database id>" }, opt.account ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? previous?.account_id ?? "<your account id>");
+    const draft = config({ name: dbName, id: "<your D1 database id>" }, opt.account ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? previous?.account_id ?? saved?.account ?? "<your account id>");
     say(`Dry run. Nothing is created or changed. A real run would:
   1. find your Cloudflare account${previous ? "" : `, and stop if it already has a Worker or D1 database named "${name}"`}
   2. ${previous ? `use the D1 database "${dbName}"` : `create the D1 database "${dbName}"`}
@@ -179,8 +215,11 @@ async function main() {
     return;
   }
 
+  save();
   step(1, "Cloudflare account");
-  const accountId = account(opt, previous);
+  const accountId = account(opt, previous, saved);
+  unfinished.account = accountId;
+  save();
   // Every wrangler command below acts on this account, even before the config file exists.
   const env = { ...process.env, CLOUDFLARE_ACCOUNT_ID: accountId };
   if (!previous) {
@@ -190,24 +229,28 @@ async function main() {
       stop(
         `This Cloudflare account already has a Worker named "${name}", and deploying would replace it. Run this again with --name <a new name>.\nIf that Worker is your own earlier self-host, run this where its ${SELFHOST_CONFIG} is, or copy that file here first.`,
       );
-    if (!workerMissing(worker.out)) stop(`Couldn't check whether a Worker named "${name}" already exists, so nothing was changed:\n${worker.out}`);
+    if (!workerMissing(worker.out)) stop(`Couldn't check whether a Worker named "${name}" already exists, so nothing was changed. Fix the error below, ${AGAIN}\n${worker.out}`);
   }
 
   step(2, `D1 database "${dbName}"`);
   const findDb = () => {
     const list = capture(bin("wrangler"), ["d1", "list", "--json"], env);
-    if (!list.ok) stop(`Couldn't list your D1 databases:\n${list.out}`);
+    if (!list.ok) stop(`Couldn't list your D1 databases. Fix the error below, ${AGAIN}\n${list.out}`);
     return list.json.find((d) => d.name === dbName) ?? null;
   };
   const found = findDb();
-  // Another app's database must never become this one's: a first install makes its own.
-  if (found && !previous) stop(`This Cloudflare account already has a D1 database named "${dbName}". A new install makes its own database, so run this again with --name <a new name>. Nothing was changed.`);
+  // Another app's database must never become this one's: a first install makes its own. The one exception is the
+  // database this install's last run was creating when it stopped (the create can time out after Cloudflare made it).
+  const ours = saved?.creating?.account === accountId && saved?.creating?.database === dbName;
+  if (found && !previous && !ours) stop(`This Cloudflare account already has a D1 database named "${dbName}". A new install makes its own database, so run this again with --name <a new name>. Nothing was changed.`);
   let dbId = found?.uuid;
   if (dbId) say(`Using the existing database (${dbId}).`);
   else {
+    unfinished.creating = { account: accountId, database: dbName };
+    save();
     // --no-update-config: wrangler must not add this database to wrangler.jsonc, the hosted app's config.
     const created = await tee(bin("wrangler"), ["d1", "create", dbName, "--no-update-config"], env);
-    if (!created.ok) stop("Creating the database failed. Fix the error above, then run `pnpm run selfhost` again.");
+    if (!created.ok) stop(`Creating the database failed. Fix the error above, ${AGAIN}`);
     dbId = createdDatabaseId(created.out) ?? findDb()?.uuid;
     if (!dbId) stop(`The database "${dbName}" was created, but its id wasn't in wrangler's output. Find it with \`npx wrangler d1 list\`, then ask for help in the repo's Discussions.`);
   }
@@ -235,7 +278,7 @@ async function main() {
   const first = await deploy();
   if (!first.ok)
     stop(
-      "The deploy failed. If wrangler asked for a workers.dev subdomain, open Workers & Pages in the Cloudflare dashboard once to pick one. Then run `pnpm run selfhost` again.",
+      `The deploy failed. If wrangler asked for a workers.dev subdomain, open Workers & Pages in the Cloudflare dashboard once to pick one. For any other error, fix it, ${AGAIN}`,
     );
   const deployed = workersDevUrl(first.out, name);
   // Deployed without its address, or wrangler reports a different one than worked out: save the real one and
@@ -250,7 +293,7 @@ async function main() {
 
   step(6, "Secrets");
   const listed = capture(bin("wrangler"), ["secret", "list", "--config", SELFHOST_CONFIG], env);
-  if (!listed.ok) stop(`Couldn't list the Worker's secrets:\n${listed.out}`);
+  if (!listed.ok) stop(`Couldn't list the Worker's secrets. Fix the error below, ${AGAIN}\n${listed.out}`);
   const have = new Set(listed.json.map((s) => s.name));
   const secrets = {};
   for (const key of ["BETTER_AUTH_SECRET", "HEATMAPSEO_SECRET"]) if (!have.has(key)) secrets[key] = randomBytes(32).toString("base64");
@@ -264,8 +307,11 @@ async function main() {
   // The first deploy didn't know its own address yet: deploy again with BETTER_AUTH_URL in place.
   if (needsUrl) {
     say("\nDeploying again with the app's address in place.");
-    if (!(await deploy()).ok) stop("The second deploy failed. Run `pnpm run selfhost` again.");
+    if (!(await deploy()).ok) stop(`The second deploy failed. Fix the error above, ${AGAIN}`);
   }
+
+  // Finished: the next run starts from the config alone.
+  rmSync(RUN, { force: true });
 
   const emailOn = !!(opt["email-from"] || previous?.send_email?.length);
   say(`

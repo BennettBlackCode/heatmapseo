@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -102,77 +102,170 @@ test("wrangler's answers are read: a free Worker name, and a new database's id",
 /* The script itself, with stand-in wrangler commands: nothing here reaches Cloudflare. */
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-// A checkout with a real self-host config takes the "run again" path, which these first-install tests aren't about.
-const realConfig = existsSync(join(ROOT, "wrangler.selfhost.jsonc")) && "this checkout has its own wrangler.selfhost.jsonc";
 
+// FAKE_CF=ok: Cloudflare answers every step. FAKE_FAIL="d1 create" (or another command): that one times out, and a
+// create that times out has still made the database, as Cloudflare's can.
 const FAKE_WRANGLER = `#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
+if [ "$1 $2" = "$FAKE_FAIL" ]; then
+  if [ "$1 $2" = "d1 create" ]; then touch "$FAKE_DIR/made-db"; fi
+  echo "A request to the Cloudflare API failed. [code: 524]" >&2; exit 1
+fi
 case "$1 $2" in
   "deployments list")
     if [ "$FAKE_WORKER" = exists ]; then echo '[{"id":"1"}]'; exit 0; fi
     if [ "$FAKE_WORKER" = error ]; then echo "Authentication error [code: 10000]" >&2; exit 1; fi
     echo "This Worker does not exist on your account. [code: 10007]" >&2; exit 1;;
   "d1 list")
-    if [ "$FAKE_DB" = exists ]; then echo "[{\\"uuid\\":\\"u-1\\",\\"name\\":\\"$FAKE_NAME\\"}]"; else echo "[]"; fi; exit 0;;
+    if [ "$FAKE_DB" = exists ] || [ -f "$FAKE_DIR/made-db" ]; then echo "[{\\"uuid\\":\\"u-1\\",\\"name\\":\\"$FAKE_NAME\\"}]"; else echo "[]"; fi; exit 0;;
+  "d1 create")
+    if [ "$FAKE_CF" = ok ]; then touch "$FAKE_DIR/made-db"; echo 'database_id = "8a1b2c3d-0000-4000-8000-123456789abc"'; exit 0; fi;;
+  "d1 migrations")
+    if [ "$FAKE_CF" = ok ]; then exit 0; fi;;
+  "secret list")
+    if [ "$FAKE_CF" = ok ]; then echo "[]"; exit 0; fi;;
+  "secret bulk")
+    if [ "$FAKE_CF" = ok ]; then cat > "$FAKE_DIR/secrets.json"; exit 0; fi;;
 esac
 echo "not part of this test: $*" >&2
 exit 1
 `;
 
-function selfhost(args: string[], fake: { worker?: "exists" | "missing" | "error"; db?: "exists" | "missing" } = {}) {
+const FAKE_OPENNEXT = `#!/bin/sh
+if [ "$FAKE_CF" != ok ]; then exit 1; fi
+if [ "$1" = deploy ]; then echo "Deployed $FAKE_NAME"; echo "  https://$FAKE_NAME.acme.workers.dev"; fi
+exit 0
+`;
+
+/** A scratch checkout for the script: a copy of wrangler.jsonc and the stand-in commands. The script writes its files here. */
+function scratch() {
   const dir = mkdtempSync(join(tmpdir(), "selfhost-"));
+  copyFileSync(join(ROOT, "wrangler.jsonc"), join(dir, "wrangler.jsonc"));
+  mkdirSync(join(dir, "bin"));
+  for (const [cmd, body] of [["wrangler", FAKE_WRANGLER], ["opennextjs-cloudflare", FAKE_OPENNEXT]]) {
+    writeFileSync(join(dir, "bin", cmd), body);
+    chmodSync(join(dir, "bin", cmd), 0o755);
+  }
+  return dir;
+}
+
+type Fake = { worker?: "exists" | "missing" | "error"; db?: "exists" | "missing"; cf?: "ok"; fail?: string };
+
+/** Runs the script in `dir` (a new scratch checkout when none is given, deleted after). */
+function selfhost(args: string[], fake: Fake = {}, dir?: string) {
+  const own = !dir;
+  const root = dir ?? scratch();
   try {
-    for (const [cmd, body] of [["wrangler", FAKE_WRANGLER], ["opennextjs-cloudflare", "#!/bin/sh\nexit 1\n"]]) {
-      writeFileSync(join(dir, cmd), body);
-      chmodSync(join(dir, cmd), 0o755);
-    }
-    const log = join(dir, "calls.log");
+    const log = join(root, "calls.log");
     writeFileSync(log, "");
+    // The account comes from the options and the files here, never from the shell this test runs in.
+    const shell = { ...process.env };
+    delete shell.CLOUDFLARE_ACCOUNT_ID;
     const r = spawnSync(process.execPath, [join(ROOT, "scripts/selfhost.mjs"), ...args], {
-      cwd: ROOT,
+      cwd: root,
       encoding: "utf8",
-      env: { ...process.env, HEATMAPSEO_SELFHOST_BIN: dir, FAKE_LOG: log, FAKE_WORKER: fake.worker ?? "missing", FAKE_DB: fake.db ?? "missing", FAKE_NAME: "my-seo" },
+      env: {
+        ...shell,
+        HEATMAPSEO_SELFHOST_ROOT: root,
+        HEATMAPSEO_SELFHOST_BIN: join(root, "bin"),
+        FAKE_DIR: root,
+        FAKE_LOG: log,
+        FAKE_WORKER: fake.worker ?? "missing",
+        FAKE_DB: fake.db ?? "missing",
+        FAKE_CF: fake.cf ?? "",
+        FAKE_FAIL: fake.fail ?? "",
+        FAKE_NAME: "my-seo",
+      },
     });
     return { status: r.status, out: `${r.stdout}${r.stderr}`, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    if (own) rmSync(root, { recursive: true, force: true });
   }
 }
 
-test("a first install never deploys over a Worker that is already there", { skip: realConfig }, () => {
+test("a first install never deploys over a Worker that is already there", () => {
   const r = selfhost(["--name", "my-seo", "--account", "acc"], { worker: "exists" });
   assert.equal(r.status, 1);
   assert.match(r.out, /already has a Worker named "my-seo"/);
   assert.deepEqual(r.calls, ["deployments list --name my-seo --json"], "it stops before touching anything");
 });
 
-test("a first install stops when it can't tell whether the Worker exists", { skip: realConfig }, () => {
+test("a first install stops when it can't tell whether the Worker exists", () => {
   const r = selfhost(["--name", "my-seo", "--account", "acc"], { worker: "error" });
   assert.equal(r.status, 1);
   assert.match(r.out, /Couldn't check whether a Worker named "my-seo" already exists/);
   assert.equal(r.calls.length, 1);
 });
 
-test("a first install never takes over another app's database", { skip: realConfig }, () => {
+test("a first install never takes over another app's database", () => {
   const r = selfhost(["--name", "my-seo", "--account", "acc"], { db: "exists" });
   assert.equal(r.status, 1);
   assert.match(r.out, /already has a D1 database named "my-seo"/);
   assert.ok(!r.calls.some((c) => c.startsWith("d1 create")), r.calls.join("; "));
 });
 
-test("a first install with a free name goes on to create its database, under a random name by default", { skip: realConfig }, () => {
+test("a first install with a free name goes on to create its database, under a random name by default", () => {
   const named = selfhost(["--name", "my-seo", "--account", "acc"]);
   assert.ok(named.calls.includes("d1 create my-seo --no-update-config"), named.calls.join("; "));
-  assert.ok(!existsSync(join(ROOT, "wrangler.selfhost.jsonc")), "the stand-in create fails, so no config is written");
   const unnamed = selfhost(["--account", "acc"]);
   const checked = /^deployments list --name (\S+) --json$/.exec(unnamed.calls[0] ?? "")?.[1];
   assert.match(checked ?? "", /^heatmapseo-[a-z0-9]{4}$/);
 });
 
-test("the dry run shows the account it was given", { skip: realConfig }, () => {
+test("the dry run shows the account it was given", () => {
   const r = selfhost(["--dry-run", "--account", "0123abcd"]);
   assert.equal(r.status, 0);
   assert.match(r.out, /"account_id": "0123abcd"/);
   assert.match(r.out, /is a random name: a real run picks a new one/);
   assert.deepEqual(r.calls, [], "a dry run calls nothing");
+});
+
+test("a run that stops partway keeps its options, so running it again (even plainly) carries on", () => {
+  const dir = scratch();
+  try {
+    // Cloudflare times out on the create after making the database.
+    const first = selfhost(["--name", "my-seo", "--account", "acc", "--admin", "owner@agency.com"], { cf: "ok", fail: "d1 create" }, dir);
+    assert.equal(first.status, 1);
+    assert.match(first.out, /Creating the database failed\. Fix the error above, then run the same command again\./);
+    assert.ok(!existsSync(join(dir, "wrangler.selfhost.jsonc")));
+
+    const preview = selfhost(["--dry-run"], {}, dir);
+    assert.match(preview.out, /carries on with its options: --name my-seo --admin owner@agency\.com/);
+    assert.match(preview.out, /"account_id": "acc"/);
+    assert.match(preview.out, /HEATMAPSEO_SECRET if they aren't set yet, and ADMIN_EMAILS/);
+    assert.deepEqual(preview.calls, []);
+
+    const again = selfhost([], { cf: "ok" }, dir);
+    assert.equal(again.status, 0, again.out);
+    assert.match(again.out, /Using the existing database \(u-1\)/, "the database the last run made is this install's own");
+    assert.ok(!again.calls.some((c) => c.startsWith("d1 create")), again.calls.join("; "));
+    const config = parseJsonc(readFileSync(join(dir, "wrangler.selfhost.jsonc"), "utf8"));
+    assert.deepEqual([config.name, config.account_id, config.d1_databases[0].database_id, config.vars.BETTER_AUTH_URL], ["my-seo", "acc", "u-1", "https://my-seo.acme.workers.dev"]);
+    assert.equal(JSON.parse(readFileSync(join(dir, "secrets.json"), "utf8")).ADMIN_EMAILS, "owner@agency.com", "--admin wasn't lost");
+    assert.match(again.out, /Done\. HeatmapSEO is live at https:\/\/my-seo\.acme\.workers\.dev/);
+    assert.ok(!existsSync(join(dir, ".selfhost-run.json")), "a finished run leaves nothing to carry on with");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the database a stopped run was creating is only taken back in the same account", () => {
+  const dir = scratch();
+  try {
+    selfhost(["--name", "my-seo", "--account", "acc"], { cf: "ok", fail: "d1 create" }, dir);
+    const elsewhere = selfhost(["--account", "other"], { cf: "ok" }, dir);
+    assert.equal(elsewhere.status, 1);
+    assert.match(elsewhere.out, /already has a D1 database named "my-seo"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("every failed step says to run the same command again", () => {
+  for (const fail of ["d1 list", "d1 migrations", "secret list"]) {
+    const r = selfhost(["--name", "my-seo", "--account", "acc"], { cf: "ok", fail });
+    assert.equal(r.status, 1, fail);
+    assert.match(r.out, /run the same command again\. It picks up where it left off, with the same options\./, fail);
+    assert.doesNotMatch(r.out, /run `pnpm run selfhost` again/, fail);
+  }
 });

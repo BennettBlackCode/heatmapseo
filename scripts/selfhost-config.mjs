@@ -11,6 +11,9 @@
 
 export const SELFHOST_CONFIG = "wrangler.selfhost.jsonc";
 
+/** The options of a run that hasn't finished yet, kept so the next run carries on with them. Deleted when a run finishes. */
+export const SELFHOST_RUN = ".selfhost-run.json";
+
 /** Copied as they are: settings with no account resources in them. */
 const COPY = new Set(["$schema", "main", "compatibility_date", "compatibility_flags", "keep_names", "assets", "triggers", "observability", "limits", "placement", "minify", "upload_source_maps"]);
 
