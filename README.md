@@ -184,7 +184,7 @@ scripts/set-plan.sh <owner-email> <free|pro|lifetime> [--local|--remote]
 
 ## Deploy
 
-HeatmapSEO runs on Cloudflare Workers with a D1 database, and the Workers Free plan is enough to start. `wrangler.jsonc` is the hosted app's config, so leave it as it is and let the setup script write your own:
+HeatmapSEO runs on Cloudflare Workers with a D1 database, and it needs the Workers Paid plan ($5/mo). The Worker is bigger than the Free plan's 3 MB limit, and drawing a heatmap image takes more CPU time than the Free plan allows. `wrangler.jsonc` is the hosted app's config, so leave it as it is and let the setup script write your own:
 
 ```bash
 npx wrangler login

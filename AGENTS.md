@@ -72,7 +72,7 @@ Every integration the hosted app uses switches itself off when its settings are 
 - **No workers.dev subdomain yet.** A new Cloudflare account may not have one, and then the first deploy fails. Open Workers & Pages in the Cloudflare dashboard once to pick one, then run the script again.
 - **`BETTER_AUTH_URL` must be the address people use.** The script sets it to the workers.dev URL, or to `https://<domain>` with `--domain`. To move to a domain later, run `pnpm run selfhost --domain <host>`.
 - **Anyone can sign up.** Put a password in front of everything except share links and `/mcp` with `npx wrangler secret put SITE_PASSWORD --config wrangler.selfhost.jsonc`.
-- **The Workers Free plan.** The cron runs every 2 minutes, and one tick may make 40 calls by default. On Workers Paid, raise it with `"SCHEDULER_SUBREQUESTS": "1000"` under `vars`.
+- **Workers Paid is needed.** The account needs the Workers Paid plan ($5/mo), because the Worker is bigger than the Free plan's 3 MB limit and drawing a heatmap image takes more CPU time than Free allows. The cron runs every 2 minutes, and one tick may make 40 calls by default. Raise that with `"SCHEDULER_SUBREQUESTS": "1000"` under `vars`.
 - **Settings and secrets.** Plain settings go under `vars` in `wrangler.selfhost.jsonc` and survive the next run of the script. Secrets go in with `npx wrangler secret put NAME --config wrangler.selfhost.jsonc`. A name can't be both a var and a secret. README → Configuration lists every setting.
 
 ## Where things live
