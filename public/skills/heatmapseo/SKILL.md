@@ -41,7 +41,7 @@ Ask for what is missing in one question. Don't ask for coordinates: `find_busine
 | `find_business` | ~$0.002 | Listing lookup. Returns the `business` object every other tool takes. |
 | `get_budget` | free | Month's spend, cap, balance. |
 | `estimate_geogrid` / `run_geogrid` | free / paid | Rank at every point of a grid, per keyword. Queued: results in 3 to 8 minutes. |
-| `list_scans` / `get_scan` | free | Past scans; one scan's summary, point map, competitors, change since last time. |
+| `list_scans` / `get_scan` | free | Past scans; one scan's heatmap image, summary, competitors and change since last time. |
 | `schedule_scan` / `list_scan_schedules` / `update_scan_schedule` | free now, commits spend | Repeat a scan daily, weekly or monthly; pause, resume, stop. |
 | `estimate_gbp_audit` / `run_gbp_audit` | free / paid | Profile scored 0 to 100 against competitors, with fixes. 20 to 60 seconds. |
 | `list_gbp_audits` / `get_gbp_audit` | free | Past audits. |
@@ -74,7 +74,7 @@ The same is available over REST with the same API key (`Authorization: Bearer hs
 
 ## Reading a scan
 
-`get_scan` gives the average rank, top-3 share, a point map (north up), the weakest directions and the top competitors.
+`get_scan` gives the heatmap as an image (north up, with the rank in each point's pin), the average rank, top-3 share, the weakest directions and the top competitors.
 
 - **Average rank** counts "not found" as depth + 1 (21 at depth 20), so a few missing points move it a lot. Quote it with the found share.
 - **Top 3** is the share of points where the business is in the map pack. This is the number that maps to calls.
@@ -98,7 +98,7 @@ The same is available over REST with the same API key (`Authorization: Bearer hs
 Keep it short and lead with the answer.
 
 1. **Verdict.** One or two sentences: where the business stands and the one thing to fix. "Top 3 at 17 of 49 points for 'plumber'. Strong within a mile, gone to the south-east, where Canyon Rooter holds #1."
-2. **Numbers.** Average rank, top-3 share, found share, per keyword. Include the point map from `get_scan` in a code block.
+2. **Numbers.** Average rank, top-3 share, found share, per keyword. Show the heatmap: `get_scan` gives its image link, and a public one while the scan's share link is on.
 3. **Who wins where.** Top competitors and the direction each owns.
 4. **Fixes.** At most three, each with the fact behind it and the exact change to make in the Business Profile.
 5. **Cost and links.** What this run cost, and the scan and audit links the tools returned.

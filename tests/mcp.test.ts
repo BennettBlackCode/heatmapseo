@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { scanUpsert } from "../lib/server/d1";
 import { agentTools, mcpHandler } from "../lib/server/mcp/server";
 import type { AgentCtx } from "../lib/server/mcp/tool";
+import { activePoints } from "../tools/geogrid/grid";
+import { mockRank, SAMPLE_BUSINESSES } from "../tools/geogrid/providers/mock";
+import { finishScan, mergeResults, newScan } from "../tools/geogrid/scan";
+import { memoryDb } from "./d1.mjs";
 
 // Every tool, the portal domain ones included (they're offered where custom portal domains are set up).
 const tools = agentTools(true);
@@ -41,8 +46,8 @@ test("tools that remove or replace something are marked destructive, and adding 
 });
 
 /** One JSON-RPC call to the MCP endpoint, as a client makes it with a valid key. */
-async function call<T>(method: string, params: object): Promise<T> {
-  const ctx = { db: {}, org: "org", payer: { id: "org", plan: "pro", creds: {} }, creds: {}, origin: "https://app.example.test", demo: true } as unknown as AgentCtx;
+async function call<T>(method: string, params: object, db: object = {}): Promise<T> {
+  const ctx = { db, org: "org", payer: { id: "org", plan: "pro", creds: {} }, creds: {}, origin: "https://app.example.test", demo: true } as unknown as AgentCtx;
   const res = await mcpHandler(ctx).fetch(
     new Request("https://app.example.test/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }),
     { authInfo: { token: "", clientId: "key", scopes: [] } },
@@ -111,6 +116,55 @@ test("a self-host's agents aren't told about the paid portal add-on; the hosted 
   } finally {
     console.error = quiet;
     delete process.env.HEATMAPSEO_HOSTED;
+  }
+});
+
+test("get_scan shows the agent the heatmap as an image, with its links, instead of the grid in digits", async () => {
+  const db = memoryDb();
+  const business = SAMPLE_BUSINESSES[0];
+  const grid = { shape: "square" as const, size: 7, spacing: 0.5, unit: "mi" as const, center: { lat: business.lat, lng: business.lng }, disabled: [] };
+  const scan = newScan({ id: "scan7", runId: "scan7", business, keyword: "emergency plumber", grid, depth: 20, zoom: 13, provider: "mock", device: "mobile" });
+  await scanUpsert(db, "org", finishScan(mergeResults(scan, mockRank({ business, keyword: scan.keyword, points: activePoints(grid), depth: 20 })))).run();
+  await db.prepare("UPDATE scans SET share_token = ?1 WHERE id = 'scan7'").bind("S".repeat(32)).run();
+  // The image's fonts, as the Worker's static assets would serve them.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => new Response(readFileSync(new URL(`../public${new URL(String(input)).pathname}`, import.meta.url)))) as typeof fetch;
+  try {
+    const { content } = await call<{ content: { type: string; text?: string; data?: string; mimeType?: string }[] }>("tools/call", { name: "get_scan", arguments: { id: "scan7" } }, db);
+    assert.deepEqual(
+      content.map((c) => c.type),
+      ["text", "image"],
+    );
+    const [text, image] = content;
+    assert.equal(image.mimeType, "image/png");
+    assert.ok(image.data?.startsWith("iVBORw0KGgo"), "base64 PNG");
+    assert.ok(Buffer.from(image.data!, "base64").byteLength > 20_000);
+    assert.match(text.text!, /Heatmap image \(attached\): https:\/\/app\.example\.test\/api\/geogrid\/scans\/scan7\/heatmap\.png/);
+    assert.match(text.text!, new RegExp(`Public image \\(the scan's share link is on\\): https://app\\.example\\.test/share/${"S".repeat(32)}/heatmap\\.png`));
+    assert.doesNotMatch(text.text!, /Rank at each point/, "no grid in digits");
+    assert.match(text.text!, /Average rank|avg/i);
+
+    // If the image can't be drawn, the grid comes back as text.
+    await db.prepare("UPDATE scans SET share_token = NULL").run();
+    const quiet = console.error;
+    console.error = () => {};
+    const { ImageResponse } = await import("next/og");
+    const draw = ImageResponse.prototype.arrayBuffer;
+    ImageResponse.prototype.arrayBuffer = () => Promise.reject(new Error("no canvas"));
+    try {
+      const fallback = (await call<{ content: { type: string; text?: string }[] }>("tools/call", { name: "get_scan", arguments: { id: "scan7" } }, db)).content;
+      assert.deepEqual(
+        fallback.map((c) => c.type),
+        ["text"],
+      );
+      assert.match(fallback[0].text!, /Rank at each point, north up/);
+      assert.doesNotMatch(fallback[0].text!, /Heatmap image/);
+    } finally {
+      ImageResponse.prototype.arrayBuffer = draw;
+      console.error = quiet;
+    }
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });
 

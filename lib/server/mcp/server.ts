@@ -111,7 +111,7 @@ const instructions = (plans: boolean, domains: boolean) => [
   "Start with find_business, and confirm the listing before spending. Check list_scans and list_gbp_audits before buying something that already exists.",
   "Reviews (run_reviews) compares how fast a business gets Google reviews against up to 5 competitors; pass the competitors get_scan or get_gbp_audit listed.",
   "Geo-grid scans are queued: run_geogrid returns scan ids at once and results arrive a few minutes later through get_scan.",
-  "Read a scan with its point map: a rank that falls away with distance is normal proximity bias; a business missing right next to its own address points at the listing itself (category, suspension, wrong pin).",
+  "Read a scan with its heatmap image: a rank that falls away with distance is normal proximity bias; a business missing right next to its own address points at the listing itself (category, suspension, wrong pin).",
 ].join("\n");
 
 function register(server: McpServer, t: McpTool, ctx: AgentCtx) {
@@ -120,7 +120,9 @@ function register(server: McpServer, t: McpTool, ctx: AgentCtx) {
     { title: t.title, description: t.selfhostDescription && !plansOn() ? t.selfhostDescription : t.description, inputSchema: z.object(t.shape), annotations: t.annotations },
     async (args) => {
       try {
-        return { content: [{ type: "text" as const, text: await t.handler(args, ctx) }] };
+        const out = await t.handler(args, ctx);
+        if (typeof out === "string") return { content: [{ type: "text" as const, text: out }] };
+        return { content: [{ type: "text" as const, text: out.text }, ...out.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))] };
       } catch (e) {
         // Refusals (cost ceiling, monthly cap, bad input) are the tool's answer. Anything else is logged and summarised.
         const expected = e instanceof ToolError || e instanceof SpendCapError;

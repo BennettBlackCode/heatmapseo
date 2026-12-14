@@ -49,6 +49,12 @@ export const money = (n: number) => (n > 0 && n < 0.1 ? `$${+n.toFixed(4)}` : fm
 /** Something the caller got wrong or isn't allowed: shown to the agent as the tool's error. */
 export class ToolError extends Error {}
 
+/** A tool's answer with pictures: the text, then images (base64 PNG) the agent sees and clients can show. */
+export interface ToolOutput {
+  text: string;
+  images: { data: string; mimeType: "image/png" }[];
+}
+
 export interface McpTool {
   name: string;
   title: string;
@@ -58,7 +64,7 @@ export interface McpTool {
   shape: z.ZodRawShape;
   /** What the tool does to the world, as MCP clients read it (see Effects). */
   annotations: ToolAnnotations;
-  handler: (args: unknown, ctx: AgentCtx) => Promise<string>;
+  handler: (args: unknown, ctx: AgentCtx) => Promise<string | ToolOutput>;
 }
 
 type Args<S extends z.ZodRawShape> = z.infer<z.ZodObject<S>>;
@@ -81,7 +87,7 @@ function annotations(title: string, e: Effects): ToolAnnotations {
   return { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: e.openWorld ?? false };
 }
 
-export function tool<S extends z.ZodRawShape>(def: { name: string; title: string; description: string; selfhostDescription?: string; shape: S; handler: (args: Args<S>, ctx: AgentCtx) => Promise<string> } & Effects): McpTool {
+export function tool<S extends z.ZodRawShape>(def: { name: string; title: string; description: string; selfhostDescription?: string; shape: S; handler: (args: Args<S>, ctx: AgentCtx) => Promise<string | ToolOutput> } & Effects): McpTool {
   return { name: def.name, title: def.title, description: def.description, ...(def.selfhostDescription ? { selfhostDescription: def.selfhostDescription } : {}), shape: def.shape, annotations: annotations(def.title, def), handler: (args, ctx) => def.handler(args as Args<S>, ctx) };
 }
 

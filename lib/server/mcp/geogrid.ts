@@ -9,7 +9,8 @@
  *
  * A scan reads Google Maps or the Local Pack (DataForSEO Local Finder), on desktop
  * or mobile; `source: "both"` makes one scan of each per keyword. get_scan ends with
- * the deterministic Top Priority plan from tools/geogrid/priority.ts.
+ * the deterministic Top Priority plan from tools/geogrid/priority.ts, and sends the
+ * heatmap itself as a PNG (lib/server/heatmap-png.ts) so the agent sees the map.
  */
 import { z } from "zod";
 import { activePoints, competitorStats, describeGrid, estimateCost, estimateRun, fmtUsd, GRID_SIZES, gridLabel, latticePoints, ranksOf, scanMetrics, serpsPerPoint, USD_PER_SERP_QUEUED } from "@/tools/geogrid/grid";
@@ -22,9 +23,10 @@ import { heatmapseoSecret, workerEnv } from "../app-settings";
 import { SCAN_ID } from "../db";
 import { queuedScan, runScheduler } from "../scheduler";
 import { scanUnits, scheduleRefusal } from "../entitlements";
+import { heatmapPng, imageBrand, toBase64 } from "../heatmap-png";
 import { deleteSchedule, saveSchedule, setScheduleActive } from "../schedules";
 import { activeSchedules, claimScan, returnAllowance, type ScanClaim } from "../tenant";
-import { businessShape, DEMO_NOTE, line, money, paidTools, toBusiness, tool, ToolError, type AgentCtx, type McpTool } from "./tool";
+import { businessShape, DEMO_NOTE, line, money, paidTools, toBusiness, tool, ToolError, type AgentCtx, type McpTool, type ToolOutput } from "./tool";
 
 const shortId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 10);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -125,7 +127,11 @@ async function previousScan(ctx: AgentCtx, scan: Scan): Promise<Scan | null> {
   return row ? fromSummary(JSON.parse(row.summary) as ScanSummary) : null;
 }
 
-async function describeScan(ctx: AgentCtx, scan: Scan): Promise<string> {
+/**
+ * `image`: the heatmap PNG goes with this answer, so the text gives its links instead of the grid in
+ * digits. Without one (it couldn't be drawn) the grid is written out, north up.
+ */
+async function describeScan(ctx: AgentCtx, scan: Scan, image: { shareToken: string | null } | null = null): Promise<string> {
   const m = scanMetrics(scan);
   const failed = scan.points.filter((p) => p.error);
   const out: string[] = [
@@ -133,6 +139,10 @@ async function describeScan(ctx: AgentCtx, scan: Scan): Promise<string> {
     line(`scan ${scan.id}`, day(scan.createdAt), variantLabel(scan), `${describeGrid(scan.grid)} (${scan.total} points)`, `depth ${scan.depth}`, scan.status, scan.provider === "mock" ? "DEMO DATA, not real rankings" : scan.status === "running" ? null : `cost ${money(scan.cost)}${scan.costSource === "estimate" ? " (estimated)" : ""}`),
     scanUrl(ctx, scan.id),
   ];
+  if (image) {
+    out.push(`Heatmap image (attached): ${ctx.origin}/api/geogrid/scans/${scan.id}/heatmap.png (opens when signed in, or with the API key as a Bearer header)`);
+    if (image.shareToken) out.push(`Public image (the scan's share link is on): ${ctx.origin}/share/${image.shareToken}/heatmap.png`);
+  }
 
   if (scan.status === "running") {
     out.push("", `Still collecting: ${scan.points.length} of ${scan.total} points are in. Queued results usually arrive within 3 to 8 minutes of the run. Call get_scan again in a minute or two; the numbers below cover only the points that are in.`);
@@ -154,7 +164,7 @@ async function describeScan(ctx: AgentCtx, scan: Scan): Promise<string> {
     if (b.n) out.push(`Previous scan (${before.id}, ${day(before.createdAt)}): average rank ${b.avgRank!.toFixed(1)} → ${m.avgRank!.toFixed(1)}, top 3 ${pct(b.solv)} → ${pct(m.solv)}`);
   }
 
-  out.push("", "Rank at each point, north up (– not in the results, x failed, · not in yet):", rankMap(scan));
+  if (!image) out.push("", "Rank at each point, north up (– not in the results, x failed, · not in yet):", rankMap(scan));
 
   const dirs = byDirection(scan).filter((d) => d.where !== "centre");
   if (dirs.length > 1) {
@@ -267,19 +277,28 @@ const listScans = tool({
 const getScan = tool({
   name: "get_scan",
   title: "Read a geo-grid scan",
-  description: "Free. One scan as a compact summary: average rank, top-3 share, the rank at every grid point, the weakest directions, the top competitors, the change since the previous scan, and a Top Priority action plan (one top action with impact and effort, why, expected outcome and where to start, plus 2-3 more) worked out from those numbers. While a scan is still collecting it reports progress; call again a minute or two later.",
+  description:
+    "Free. One scan: the heatmap as an image (PNG: the business's rank at every grid point, coloured like the app, north up) and a compact summary: average rank, top-3 share, the weakest directions, the top competitors, the change since the previous scan, and a Top Priority action plan (one top action with impact and effort, why, expected outcome and where to start, plus 2-3 more) worked out from those numbers. While a scan is still collecting it reports progress and the image shows the points that are in; call again a minute or two later.",
   shape: { id: z.string().regex(SCAN_ID).describe("The scan id from run_geogrid or list_scans.") },
   openWorld: true, // a scan still collecting is fetched from the provider
-  handler: async (args, ctx) => {
+  handler: async (args, ctx): Promise<string | ToolOutput> => {
     const load = async () => {
-      const row = await ctx.db.prepare("SELECT data FROM scans WHERE id = ?1 AND org_id = ?2").bind(args.id, ctx.org).first<{ data: string }>();
-      return row ? (JSON.parse(row.data) as Scan) : null;
+      const row = await ctx.db.prepare("SELECT data, share_token FROM scans WHERE id = ?1 AND org_id = ?2").bind(args.id, ctx.org).first<{ data: string; share_token: string | null }>();
+      return row ? { scan: JSON.parse(row.data) as Scan, shareToken: row.share_token ?? null } : null;
     };
-    let scan = await load();
-    if (!scan) throw new ToolError(`There is no scan ${args.id}. list_scans shows the ones that exist.`);
+    let found = await load();
+    if (!found) throw new ToolError(`There is no scan ${args.id}. list_scans shows the ones that exist.`);
     // Still being collected by the server: take a turn at it now rather than waiting for the cron.
-    if (scan.status === "running" && scan.queued && (await nudge(ctx))) scan = (await load()) ?? scan;
-    return describeScan(ctx, scan);
+    if (found.scan.status === "running" && found.scan.queued && (await nudge(ctx))) found = (await load()) ?? found;
+    const { scan, shareToken } = found;
+    let png: Uint8Array | null = null;
+    try {
+      png = (await heatmapPng(scan, ctx.org, await imageBrand(ctx.db, ctx.org, ctx.payer.plan), ctx.origin)).png;
+    } catch (e) {
+      console.error("[mcp] heatmap image", e);
+    }
+    const text = await describeScan(ctx, scan, png ? { shareToken } : null);
+    return png ? { text, images: [{ data: toBase64(png), mimeType: "image/png" }] } : text;
   },
 });
 
