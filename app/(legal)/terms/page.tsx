@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { hostedOnly } from "../hosted-only";
 
 export const metadata: Metadata = { title: "Terms · HeatmapSEO" };
 
 export default function TermsPage() {
+  hostedOnly();
   return (
     <>
       <h1>Terms of service</h1>

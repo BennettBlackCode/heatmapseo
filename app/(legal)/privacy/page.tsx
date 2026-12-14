@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { hostedOnly } from "../hosted-only";
 
 export const metadata: Metadata = { title: "Privacy · HeatmapSEO" };
 
 export default function PrivacyPage() {
+  hostedOnly();
   return (
     <>
       <h1>Privacy policy</h1>
