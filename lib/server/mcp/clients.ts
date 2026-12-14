@@ -256,6 +256,7 @@ const getDomainTool = tool({
   name: "get_portal_domain",
   title: "Read the portal domain",
   description: "Free. The agency's white-label portal domain (one for the whole workspace, not per client): its status (pending until DNS and SSL are ready, then active), the DNS record to add, and whether the White-label portal add-on is on. Once active, every client's portal link is on this domain.",
+  selfhostDescription: "Free. The agency's white-label portal domain (one for the whole workspace, not per client): its status (pending until DNS and SSL are ready, then active) and the DNS record to add. Once active, every client's portal link is on this domain.",
   shape: {},
   openWorld: true, // a pending domain's status comes from Cloudflare
   handler: async (_args, ctx) => {
@@ -270,6 +271,8 @@ const setDomainTool = tool({
   title: "Set the portal domain",
   description:
     "Free (needs the White-label portal add-on, $20/mo). Sets the agency's own domain for client portals, e.g. reports.theiragency.com: a subdomain they own, one per workspace. Replaces any domain set before. Tell the user to add the DNS record in the answer (a CNAME); it goes live a few minutes after that, and get_portal_domain shows when. Setting the same domain again checks it now.",
+  selfhostDescription:
+    "Free. Sets the agency's own domain for client portals, e.g. reports.theiragency.com: a subdomain they own, one per workspace. Replaces any domain set before. Tell the user to add the DNS record in the answer (a CNAME); it goes live a few minutes after that, and get_portal_domain shows when. Setting the same domain again checks it now.",
   shape: { hostname: z.string().min(4).max(253).describe("A subdomain the agency owns, like reports.theiragency.com.") },
   // Replaces any domain set before, so links on the old one stop working. The same domain again only re-checks it.
   readOnly: false,

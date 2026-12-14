@@ -19,6 +19,7 @@ import { fmtUsd } from "@/tools/geogrid/grid";
 import { getProvider } from "@/tools/geogrid/providers";
 import { tools as registry } from "@/tools/registry";
 import { dataForSeoAccount } from "../account";
+import { plansOn } from "../billing-env";
 import { capMessage, charge, LOOKUP_TOOL, lookupUsd, monthKey, readBudget, SpendCapError, spendSummary } from "../spend";
 import { aiVisibilityTools } from "./ai-visibility";
 import { citationTools } from "./citations";
@@ -93,11 +94,12 @@ export function agentTools(): McpTool[] {
   return [findBusiness, getBudget, ...clientTools, ...registry.filter((t) => t.status === "live").flatMap((t) => ADAPTERS[t.id] ?? [])];
 }
 
-const INSTRUCTIONS = [
+/** What the server tells agents first. `plans`: the hosted app. A self-host has no add-on to buy, so its agents aren't told about one. */
+const instructions = (plans: boolean) => [
   "HeatmapSEO is a local SEO platform: Google Maps rank tracking on a geo-grid, Google Business Profile audits, AI visibility, citations and reviews against competitors.",
   "Money: every run_* tool spends the workspace's DataForSEO credit. Always call the matching estimate_* tool first, tell the user the cost in dollars, and pass the amount they agreed to as maxCostUsd. Never raise maxCostUsd on your own to get past a refusal. get_budget shows this month's spend and the cap.",
   "The agency's clients are listed by list_clients; get_client gives a client's business object (pass it unchanged as `business`) and its scans, checks and audits.",
-  "Each client has a portal: a live report page for the client, whose link (portal.url) the agency sends them. add_client adds a client with its portal on; get_client_portal and update_client_portal read and change what it shows. With the White-label portal add-on, the agency can put every client's portal on its own domain (one per workspace): get_portal_domain, set_portal_domain, remove_portal_domain.",
+  `Each client has a portal: a live report page for the client, whose link (portal.url) the agency sends them. add_client adds a client with its portal on; get_client_portal and update_client_portal read and change what it shows. ${plans ? "With the White-label portal add-on, the agency" : "The agency"} can put every client's portal on its own domain (one per workspace): get_portal_domain, set_portal_domain, remove_portal_domain.`,
   "Start with find_business, and confirm the listing before spending. Check list_scans and list_gbp_audits before buying something that already exists.",
   "Reviews (run_reviews) compares how fast a business gets Google reviews against up to 5 competitors; pass the competitors get_scan or get_gbp_audit listed.",
   "Geo-grid scans are queued: run_geogrid returns scan ids at once and results arrive a few minutes later through get_scan.",
@@ -107,7 +109,7 @@ const INSTRUCTIONS = [
 function register(server: McpServer, t: McpTool, ctx: AgentCtx) {
   server.registerTool(
     t.name,
-    { title: t.title, description: t.description, inputSchema: z.object(t.shape), annotations: t.annotations },
+    { title: t.title, description: t.selfhostDescription && !plansOn() ? t.selfhostDescription : t.description, inputSchema: z.object(t.shape), annotations: t.annotations },
     async (args) => {
       try {
         return { content: [{ type: "text" as const, text: await t.handler(args, ctx) }] };
@@ -135,7 +137,7 @@ const SERVER_INFO = {
 export function mcpHandler(ctx: AgentCtx) {
   return createMcpHandler(
     () => {
-      const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
+      const server = new McpServer(SERVER_INFO, { instructions: instructions(plansOn()), jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
       for (const t of agentTools()) register(server, t, ctx);
       return server;
     },

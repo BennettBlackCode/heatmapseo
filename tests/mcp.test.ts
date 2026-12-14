@@ -56,6 +56,31 @@ test("an MCP client sees the annotations in tools/list", async () => {
   assert.deepEqual(Object.fromEntries(listed.map((t) => [t.name, t.annotations])), Object.fromEntries(tools.map((t) => [t.name, t.annotations])));
 });
 
+test("a self-host's agents aren't told about the paid portal add-on; the hosted app's are", async () => {
+  const read = async () => {
+    const { instructions } = await call<{ instructions: string }>("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    const { tools: listed } = await call<{ tools: { name: string; description: string }[] }>("tools/list", {});
+    const text = (name: string) => listed.find((t) => t.name === name)!.description;
+    return { instructions, set: text("set_portal_domain"), get: text("get_portal_domain") };
+  };
+  const self = await read();
+  for (const [what, text] of Object.entries(self)) assert.doesNotMatch(text, /add-on|\$20/, what);
+  assert.match(self.set, /^Free\. Sets the agency's own domain for client portals/);
+
+  process.env.HEATMAPSEO_HOSTED = "true";
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const hostedApp = await read();
+    assert.match(hostedApp.set, /^Free \(needs the White-label portal add-on, \$20\/mo\)/);
+    assert.match(hostedApp.get, /whether the White-label portal add-on is on/);
+    assert.match(hostedApp.instructions, /With the White-label portal add-on, the agency can put/);
+  } finally {
+    console.error = quiet;
+    delete process.env.HEATMAPSEO_HOSTED;
+  }
+});
+
 test("server.json, the MCP Registry listing, matches the server and the repo", async () => {
   const listing = JSON.parse(readFileSync(new URL("../server.json", import.meta.url), "utf8"));
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

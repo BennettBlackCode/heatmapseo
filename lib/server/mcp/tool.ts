@@ -53,6 +53,8 @@ export interface McpTool {
   name: string;
   title: string;
   description: string;
+  /** Said instead of `description` on a self-host, which has no plans or add-ons to buy (plansOn). */
+  selfhostDescription?: string;
   shape: z.ZodRawShape;
   /** What the tool does to the world, as MCP clients read it (see Effects). */
   annotations: ToolAnnotations;
@@ -79,8 +81,8 @@ function annotations(title: string, e: Effects): ToolAnnotations {
   return { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: e.openWorld ?? false };
 }
 
-export function tool<S extends z.ZodRawShape>(def: { name: string; title: string; description: string; shape: S; handler: (args: Args<S>, ctx: AgentCtx) => Promise<string> } & Effects): McpTool {
-  return { name: def.name, title: def.title, description: def.description, shape: def.shape, annotations: annotations(def.title, def), handler: (args, ctx) => def.handler(args as Args<S>, ctx) };
+export function tool<S extends z.ZodRawShape>(def: { name: string; title: string; description: string; selfhostDescription?: string; shape: S; handler: (args: Args<S>, ctx: AgentCtx) => Promise<string> } & Effects): McpTool {
+  return { name: def.name, title: def.title, description: def.description, ...(def.selfhostDescription ? { selfhostDescription: def.selfhostDescription } : {}), shape: def.shape, annotations: annotations(def.title, def), handler: (args, ctx) => def.handler(args as Args<S>, ctx) };
 }
 
 export interface Estimate {
