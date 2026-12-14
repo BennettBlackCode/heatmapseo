@@ -71,16 +71,20 @@ test("/mcp takes a key-shaped bearer, without the password", () => {
   assert.equal(status(gate(req("/mcp", { method: "OPTIONS" }), PASSWORD)), "mcp", "a preflight carries no credentials");
 });
 
+test("/mcp lets a POST with no credentials at all through to the route, which only lists the tools for it", () => {
+  for (const password of [PASSWORD, ""]) assert.equal(status(gate(req("/mcp", { method: "POST" }), password)), "mcp");
+});
+
 test("/mcp rejects everything else, password or not", () => {
   for (const password of [PASSWORD, ""]) {
-    assert.equal(status(gate(req("/mcp", { method: "POST" }), password)), 401, "no credentials");
     assert.equal(status(gate(req("/mcp"), password)), 401, "GET with no credentials");
+    assert.equal(status(gate(req("/mcp", { method: "DELETE" }), password)), 401, "DELETE with no credentials");
     assert.equal(status(gate(req("/mcp", { method: "POST", headers: { Authorization: basic(PASSWORD) } }), password)), 401, "the site password does not open /mcp");
     assert.equal(status(gate(req("/mcp", { method: "POST", headers: { Authorization: "Bearer nope" } }), password)), 401, "not key-shaped");
     assert.equal(status(gate(req("/mcp", { method: "POST", headers: { Authorization: `Bearer ${KEY}x` } }), password)), 401, "too long");
     assert.equal(status(gate(req("/mcp?key=ol_short", { method: "POST" }), password)), 401);
   }
-  const denied = gate(req("/mcp", { method: "POST" }), PASSWORD) as Response;
+  const denied = gate(req("/mcp", { method: "POST", headers: { Authorization: "Bearer nope" } }), PASSWORD) as Response;
   assert.match(denied.headers.get("WWW-Authenticate") ?? "", /^Bearer/, "asks for a bearer key, not the password");
 });
 

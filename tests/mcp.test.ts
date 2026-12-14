@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { GET, POST } from "../app/mcp/route";
 import { scanUpsert } from "../lib/server/d1";
-import { agentTools, mcpHandler } from "../lib/server/mcp/server";
+import { agentTools, KEY_NEEDED, keylessRequest, mcpHandler } from "../lib/server/mcp/server";
 import type { AgentCtx } from "../lib/server/mcp/tool";
 import { activePoints } from "../tools/geogrid/grid";
 import { mockRank, SAMPLE_BUSINESSES } from "../tools/geogrid/providers/mock";
@@ -166,6 +167,84 @@ test("get_scan shows the agent the heatmap as an image, with its links, instead 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+/** A request to the MCP route itself, as a client sends it, with no key unless `headers` adds one. */
+const toRoute = (body: unknown, headers: Record<string, string> = {}, path = "/mcp") =>
+  POST(new Request(`https://app.example.test${path}`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
+const answer = async (res: Response) => {
+  const text = await res.text();
+  return JSON.parse(/^data: (.*)$/m.exec(text)?.[1] ?? text);
+};
+type Listed = { name: string; annotations: unknown }[];
+
+test("without a key, a client can do the handshake and list every tool, as a workspace with a key sees them", async () => {
+  const init = await toRoute({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "directory", version: "1" } } });
+  assert.equal(init.status, 200);
+  assert.equal(init.headers.get("Cache-Control"), "no-store");
+  assert.ok(init.headers.get("Access-Control-Allow-Origin"), "CORS, as with a key");
+  const { result } = await answer(init);
+  assert.equal(result.serverInfo.name, "heatmapseo");
+  assert.match(result.instructions, /^HeatmapSEO is a local SEO platform/);
+  assert.equal((await toRoute({ jsonrpc: "2.0", method: "notifications/initialized" })).status, 202);
+  assert.deepEqual((await answer(await toRoute({ jsonrpc: "2.0", id: 2, method: "ping" }))).result, {});
+
+  const listed: Listed = (await answer(await toRoute({ jsonrpc: "2.0", id: 3, method: "tools/list" }))).result.tools;
+  assert.deepEqual(listed, (await call<{ tools: Listed }>("tools/list", {})).tools, "the same list, annotations and all, that a key gets");
+  assert.ok(listed.length > 20 && listed.every((t) => t.annotations));
+  assert.ok(!listed.some((t) => t.name === "set_portal_domain"), "the portal domain tools follow the CF_SAAS settings");
+  const withThem: Listed = await withDomains(async () => (await answer(await toRoute({ jsonrpc: "2.0", id: 4, method: "tools/list" }))).result.tools);
+  assert.ok(withThem.some((t) => t.name === "set_portal_domain"));
+
+  // There are no prompts or resources: the same "method not found" a key gets, not a 401.
+  for (const method of ["prompts/list", "resources/list"]) {
+    const res = await toRoute({ jsonrpc: "2.0", id: 5, method });
+    assert.equal(res.status, 200, method);
+    assert.equal((await answer(res)).error.code, -32601, method);
+  }
+
+  // The 2026-07-28 revision's handshake.
+  const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "directory", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
+  const modern = { "MCP-Protocol-Version": "2026-07-28" };
+  const discover = await toRoute({ jsonrpc: "2.0", id: 6, method: "server/discover", params: { _meta: meta } }, { ...modern, "Mcp-Method": "server/discover" });
+  assert.equal(discover.status, 200);
+  assert.ok((await answer(discover)).result.capabilities.tools);
+  const modernList = await toRoute({ jsonrpc: "2.0", id: 7, method: "tools/list", params: { _meta: meta } }, { ...modern, "Mcp-Method": "tools/list" });
+  assert.equal((await answer(modernList)).result.tools.length, listed.length);
+});
+
+test("without a key, a tool call or anything else gets the 401 that asks for one", async () => {
+  const refused = async (res: Response, what: string) => {
+    assert.equal(res.status, 401, what);
+    assert.match(res.headers.get("WWW-Authenticate") ?? "", /^Bearer realm=/, what);
+    assert.match((await answer(res)).error.message, /Settings → API keys/, what);
+  };
+  const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+  const callTool = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_scans", arguments: {} } };
+  await refused(await toRoute(callTool), "tools/call");
+  await refused(await toRoute([list, callTool]), "a batch with a call in it");
+  await refused(await toRoute({ jsonrpc: "2.0", id: 3, method: "completion/complete", params: {} }), "any other method");
+  await refused(await toRoute({ jsonrpc: "2.0", id: 4, result: {} }), "a response, not a request");
+  await refused(await toRoute([]), "an empty batch");
+  await refused(await toRoute("not json"), "not JSON");
+  await refused(await toRoute({ ...list, params: { pad: "x".repeat(70_000) } }), "more than a list request needs");
+  // Credentials that aren't a valid key are refused, even for the list.
+  await refused(await toRoute(list, { Authorization: "Bearer nope" }), "a key of the wrong shape");
+  await refused(await toRoute(list, { Authorization: `Basic ${btoa("anyone:password")}` }), "the site password");
+  await refused(await toRoute(list, {}, "/mcp?key=wrong"), "a wrong key in the URL");
+  await refused(await GET(new Request("https://app.example.test/mcp")), "GET");
+});
+
+test("the keyless server has no workspace: a tool called on it only says a key is needed", async () => {
+  const res = await mcpHandler(null).fetch(new Request("https://app.example.test/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_budget", arguments: {} } }) }));
+  const { result } = await answer(res);
+  assert.deepEqual(result, { isError: true, content: [{ type: "text", text: KEY_NEEDED }] });
+});
+
+test("only the handshake and the lists count as keyless", () => {
+  for (const method of ["initialize", "notifications/initialized", "ping", "server/discover", "tools/list", "prompts/list", "resources/list", "resources/templates/list"]) assert.ok(keylessRequest({ jsonrpc: "2.0", id: 1, method }), method);
+  assert.ok(keylessRequest([{ method: "initialize" }, { method: "tools/list" }]));
+  for (const body of [{ method: "tools/call" }, [{ method: "tools/list" }, { method: "tools/call" }], [], {}, null, "tools/list", { method: 1 }, { id: 1, result: {} }]) assert.equal(keylessRequest(body), false, JSON.stringify(body));
 });
 
 test("server.json, the MCP Registry listing, matches the server and the repo", async () => {

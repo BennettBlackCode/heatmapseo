@@ -10,6 +10,8 @@
  *                                        (or the older ol_…, or `?key=`). Only a key of the right
  *                                        shape gets through here; the route then looks it up
  *                                        (app/mcp/route.ts) and turns away any it doesn't know.
+ *                                        A POST with no credentials at all gets through too, and the
+ *                                        route answers it only for the handshake and the tool list.
  *   /api/clients…, /api/portal-domain,   a session cookie, or an API key in the header
  *   /api/geogrid/scans/<id>/heatmap.png  (`Authorization: Bearer hs_…`, never `?key=`): the REST API
  *                                        for clients and their portals, and a scan's heatmap image.
@@ -61,6 +63,9 @@ export const MCP_CORS = {
 } as const;
 
 /** 401 for /mcp, as a JSON-RPC error so MCP clients show the reason. */
+/** Whether a request carries any credentials: an Authorization header of any kind, or `?key=`. */
+export const carriesCredentials = (request: Request) => request.headers.has("Authorization") || new URL(request.url).searchParams.has("key");
+
 export function mcpUnauthorized(message = "A valid HeatmapSEO API key is required. Create one in Settings → API keys and send it as: Authorization: Bearer <key>") {
   return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }), {
     status: 401,
@@ -194,7 +199,9 @@ export function gate(request: Request, sitePassword: string): Door | Response {
   if (path === MCP_PATH) {
     // A preflight carries no credentials by design; it only learns the CORS headers.
     if (request.method === "OPTIONS") return "mcp";
-    return keyFromRequest(request) ? "mcp" : mcpUnauthorized();
+    // A POST with no credentials at all may still list the tools: the route answers only the handshake and the
+    // lists (KEYLESS_METHODS in lib/server/mcp/server.ts) and gives everything else this same 401.
+    return keyFromRequest(request) || (request.method === "POST" && !carriesCredentials(request)) ? "mcp" : mcpUnauthorized();
   }
 
   // The REST API with a key: like /mcp, the key is the credential, not the site password.

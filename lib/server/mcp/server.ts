@@ -114,11 +114,16 @@ const instructions = (plans: boolean, domains: boolean) => [
   "Read a scan with its heatmap image: a rank that falls away with distance is normal proximity bias; a business missing right next to its own address points at the listing itself (category, suspension, wrong pin).",
 ].join("\n");
 
-function register(server: McpServer, t: McpTool, ctx: AgentCtx) {
+/** What a call without a key is told. The route answers such calls with a 401 before they get here (KEYLESS_METHODS). */
+export const KEY_NEEDED = "A valid HeatmapSEO API key is required to call tools. Create one in Settings → API keys and send it as: Authorization: Bearer <key>";
+
+/** `ctx`: the workspace the caller's key opened. Null for a caller with no key, who may list the tools but not call one. */
+function register(server: McpServer, t: McpTool, ctx: AgentCtx | null) {
   server.registerTool(
     t.name,
     { title: t.title, description: t.selfhostDescription && !plansOn() ? t.selfhostDescription : t.description, inputSchema: z.object(t.shape), annotations: t.annotations },
     async (args) => {
+      if (!ctx) return { isError: true, content: [{ type: "text" as const, text: KEY_NEEDED }] };
       try {
         const out = await t.handler(args, ctx);
         if (typeof out === "string") return { content: [{ type: "text" as const, text: out }] };
@@ -143,8 +148,25 @@ const SERVER_INFO = {
   icons: [{ src: "https://raw.githubusercontent.com/BennettBlackCode/heatmapseo/main/.github/assets/logo-512.png", mimeType: "image/png", sizes: ["512x512"] }],
 };
 
-/** A handler for one MCP request. `ctx` is what the caller's API key was checked against. */
-export function mcpHandler(ctx: AgentCtx) {
+/**
+ * What a client may ask with no key at all: the handshake, who this server is, and the lists of what it offers. That
+ * lets MCP directories (and a client before its key is set up) show the tools. Every tool call needs a key. There are
+ * no prompts or resources, so those lists are empty, as they are with a key.
+ */
+export const KEYLESS_METHODS: ReadonlySet<string> = new Set(["initialize", "notifications/initialized", "ping", "server/discover", "tools/list", "prompts/list", "resources/list", "resources/templates/list"]);
+
+/** True when a request body (one JSON-RPC message, or a batch) asks only for KEYLESS_METHODS. */
+export function keylessRequest(body: unknown): boolean {
+  const messages = Array.isArray(body) ? body : [body];
+  return messages.length > 0 && messages.every((m) => typeof m === "object" && m !== null && typeof (m as { method?: unknown }).method === "string" && KEYLESS_METHODS.has((m as { method: string }).method));
+}
+
+/**
+ * A handler for one MCP request. `ctx` is what the caller's API key was checked against. Null for a caller with no
+ * key (KEYLESS_METHODS only): the same server and tool list, with no workspace behind it and nothing read from the
+ * database.
+ */
+export function mcpHandler(ctx: AgentCtx | null) {
   return createMcpHandler(
     () => {
       const domains = saasReady(saasEnv());

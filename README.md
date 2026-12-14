@@ -206,7 +206,7 @@ Open the repo in Claude Code, or another coding agent, and ask it to "deploy thi
 The app serves an MCP endpoint that acts as one workspace.
 
 - **Endpoint:** `https://app.heatmapseo.com/mcp` (or `/mcp` on your own host)
-- **Auth:** `Authorization: Bearer hs_...`. Create a key in Settings → API keys.
+- **Auth:** `Authorization: Bearer hs_...`. Create a key in Settings → API keys. Without a key, a client can still connect and list the tools, which is what MCP directories read, but calling a tool needs one.
 
 ```json
 {
