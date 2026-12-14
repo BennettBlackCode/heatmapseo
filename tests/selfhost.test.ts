@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { formatSelfhostConfig, parseJsonc, selfhostConfig, workersDevUrl } from "../scripts/selfhost-config.mjs";
+import { fileURLToPath } from "node:url";
+import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, selfhostConfig, WORKER_NAME, workerMissing, workersDevAddress, workersDevUrl } from "../scripts/selfhost-config.mjs";
 
 const hosted = parseJsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const database = { name: "heatmapseo", id: "11111111-2222-3333-4444-555555555555" };
@@ -60,4 +64,99 @@ test("the workers.dev address is read from wrangler's output", () => {
   assert.equal(workersDevUrl(out, "my-seo"), "https://my-seo.acme-co.workers.dev");
   assert.equal(workersDevUrl("https://other.acme.workers.dev", "my-seo"), null);
   assert.equal(workersDevUrl("no address here", "my-seo"), null);
+});
+
+test("a first install gets a random name, never the hosted app's", () => {
+  const name = freshWorkerName(new Uint8Array([0, 35, 36, 200]));
+  assert.equal(name, "heatmapseo-a9au");
+  assert.ok(WORKER_NAME.test(name));
+  assert.notEqual(freshWorkerName(new Uint8Array([1, 2, 3, 4])), freshWorkerName(new Uint8Array([5, 6, 7, 8])));
+  assert.equal(workersDevAddress("my-seo", "acme-co"), "https://my-seo.acme-co.workers.dev", "the same address the deploy prints");
+});
+
+test("wrangler's answers are read: a free Worker name, and a new database's id", () => {
+  assert.ok(workerMissing("\x1b[31m✘ [ERROR]\x1b[0m A request to the Cloudflare API failed. This Worker does not exist on your account. [code: 10007]"));
+  assert.ok(!workerMissing("Authentication error [code: 10000]"), "any other failure is not a free name");
+  const snippet = `✅ Successfully created DB 'my-seo'\n{\n  "d1_databases": [\n    {\n      "binding": "my_seo",\n      "database_name": "my-seo",\n      "database_id": "8A1B2C3D-0000-4000-8000-123456789ABC"\n    }\n  ]\n}`;
+  assert.equal(createdDatabaseId(snippet), "8a1b2c3d-0000-4000-8000-123456789abc");
+  assert.equal(createdDatabaseId('database_id = "8a1b2c3d-0000-4000-8000-123456789abc"'), "8a1b2c3d-0000-4000-8000-123456789abc");
+  assert.equal(createdDatabaseId("no snippet"), null);
+});
+
+/* The script itself, with stand-in wrangler commands: nothing here reaches Cloudflare. */
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+// A checkout with a real self-host config takes the "run again" path, which these first-install tests aren't about.
+const realConfig = existsSync(join(ROOT, "wrangler.selfhost.jsonc")) && "this checkout has its own wrangler.selfhost.jsonc";
+
+const FAKE_WRANGLER = `#!/bin/sh
+echo "$*" >> "$FAKE_LOG"
+case "$1 $2" in
+  "deployments list")
+    if [ "$FAKE_WORKER" = exists ]; then echo '[{"id":"1"}]'; exit 0; fi
+    if [ "$FAKE_WORKER" = error ]; then echo "Authentication error [code: 10000]" >&2; exit 1; fi
+    echo "This Worker does not exist on your account. [code: 10007]" >&2; exit 1;;
+  "d1 list")
+    if [ "$FAKE_DB" = exists ]; then echo "[{\\"uuid\\":\\"u-1\\",\\"name\\":\\"$FAKE_NAME\\"}]"; else echo "[]"; fi; exit 0;;
+esac
+echo "not part of this test: $*" >&2
+exit 1
+`;
+
+function selfhost(args: string[], fake: { worker?: "exists" | "missing" | "error"; db?: "exists" | "missing" } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "selfhost-"));
+  try {
+    for (const [cmd, body] of [["wrangler", FAKE_WRANGLER], ["opennextjs-cloudflare", "#!/bin/sh\nexit 1\n"]]) {
+      writeFileSync(join(dir, cmd), body);
+      chmodSync(join(dir, cmd), 0o755);
+    }
+    const log = join(dir, "calls.log");
+    writeFileSync(log, "");
+    const r = spawnSync(process.execPath, [join(ROOT, "scripts/selfhost.mjs"), ...args], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, HEATMAPSEO_SELFHOST_BIN: dir, FAKE_LOG: log, FAKE_WORKER: fake.worker ?? "missing", FAKE_DB: fake.db ?? "missing", FAKE_NAME: "my-seo" },
+    });
+    return { status: r.status, out: `${r.stdout}${r.stderr}`, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a first install never deploys over a Worker that is already there", { skip: realConfig }, () => {
+  const r = selfhost(["--name", "my-seo", "--account", "acc"], { worker: "exists" });
+  assert.equal(r.status, 1);
+  assert.match(r.out, /already has a Worker named "my-seo"/);
+  assert.deepEqual(r.calls, ["deployments list --name my-seo --json"], "it stops before touching anything");
+});
+
+test("a first install stops when it can't tell whether the Worker exists", { skip: realConfig }, () => {
+  const r = selfhost(["--name", "my-seo", "--account", "acc"], { worker: "error" });
+  assert.equal(r.status, 1);
+  assert.match(r.out, /Couldn't check whether a Worker named "my-seo" already exists/);
+  assert.equal(r.calls.length, 1);
+});
+
+test("a first install never takes over another app's database", { skip: realConfig }, () => {
+  const r = selfhost(["--name", "my-seo", "--account", "acc"], { db: "exists" });
+  assert.equal(r.status, 1);
+  assert.match(r.out, /already has a D1 database named "my-seo"/);
+  assert.ok(!r.calls.some((c) => c.startsWith("d1 create")), r.calls.join("; "));
+});
+
+test("a first install with a free name goes on to create its database, under a random name by default", { skip: realConfig }, () => {
+  const named = selfhost(["--name", "my-seo", "--account", "acc"]);
+  assert.ok(named.calls.includes("d1 create my-seo --no-update-config"), named.calls.join("; "));
+  assert.ok(!existsSync(join(ROOT, "wrangler.selfhost.jsonc")), "the stand-in create fails, so no config is written");
+  const unnamed = selfhost(["--account", "acc"]);
+  const checked = /^deployments list --name (\S+) --json$/.exec(unnamed.calls[0] ?? "")?.[1];
+  assert.match(checked ?? "", /^heatmapseo-[a-z0-9]{4}$/);
+});
+
+test("the dry run shows the account it was given", { skip: realConfig }, () => {
+  const r = selfhost(["--dry-run", "--account", "0123abcd"]);
+  assert.equal(r.status, 0);
+  assert.match(r.out, /"account_id": "0123abcd"/);
+  assert.match(r.out, /is a random name: a real run picks a new one/);
+  assert.deepEqual(r.calls, [], "a dry run calls nothing");
 });

@@ -6,11 +6,14 @@
  * your own config, wrangler.selfhost.jsonc (git-ignored), and every step uses that file:
  *
  *   1. Finds your Cloudflare account (`npx wrangler login`, or CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID).
+ *      On a first install (no wrangler.selfhost.jsonc yet) it stops if the account already has a Worker or a
+ *      D1 database with the chosen name, so it can never deploy over another app, like the hosted one.
  *   2. Creates the D1 database, or finds the one it created before.
  *   3. Writes wrangler.selfhost.jsonc: your Worker name, your database, workers.dev and no custom routes
  *      (unless you pass --domain), and none of the hosted app's settings.
  *   4. Applies the database migrations.
- *   5. Builds and deploys the Worker.
+ *   5. Builds and deploys the Worker. On workers.dev it works out the address first, from the account's
+ *      workers.dev subdomain, so it deploys once.
  *   6. Sets BETTER_AUTH_SECRET and HEATMAPSEO_SECRET to new random values when they aren't set yet, and
  *      ADMIN_EMAILS when you pass --admin. Secrets that are already set are never changed.
  *
@@ -23,14 +26,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { formatSelfhostConfig, parseJsonc, SELFHOST_CONFIG, selfhostConfig, workersDevUrl } from "./selfhost-config.mjs";
+import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, SELFHOST_CONFIG, selfhostConfig, workerMissing, workersDevAddress, workersDevUrl } from "./selfhost-config.mjs";
 
 const USAGE = `Deploy HeatmapSEO to your own Cloudflare account.
 
   pnpm run selfhost [options]
 
 Options:
-  --name <worker>       Worker and database name. Default: heatmapseo.
+  --name <worker>       Worker and database name. Default on a first install: heatmapseo- and 4 random
+                        letters and digits. A first install stops if the account already has a Worker
+                        or D1 database with that name. Later runs use the name in ${SELFHOST_CONFIG}.
   --account <id>        Cloudflare account id, when your login has more than one account.
   --admin <emails>      Comma-separated emails that may open /admin and set plans (ADMIN_EMAILS).
   --domain <host>       Also serve the app on your own domain, on a zone in the same Cloudflare account.
@@ -45,7 +50,8 @@ Log in first with: npx wrangler login`;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG = join(ROOT, SELFHOST_CONFIG);
 const WIN = process.platform === "win32";
-const bin = (name) => join(ROOT, "node_modules", ".bin", WIN ? `${name}.cmd` : name);
+// HEATMAPSEO_SELFHOST_BIN is for tests only: a folder of stand-in wrangler and opennextjs-cloudflare commands.
+const bin = (name) => join(process.env.HEATMAPSEO_SELFHOST_BIN || join(ROOT, "node_modules", ".bin"), WIN ? `${name}.cmd` : name);
 
 class Stop extends Error {}
 const stop = (message) => {
@@ -109,6 +115,22 @@ function tee(cmd, args, env) {
   });
 }
 
+/**
+ * The app's address on workers.dev, worked out before the first deploy from the account's workers.dev subdomain
+ * (Cloudflare's API, with wrangler's own login). Null when it can't be read: then the deploy reports it.
+ */
+async function predictedAddress(env, accountId, name) {
+  const auth = capture(bin("wrangler"), ["auth", "token", "--json"], env);
+  if (!auth.ok || typeof auth.json?.token !== "string") return null;
+  try {
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/subdomain`, { headers: { Authorization: `Bearer ${auth.json.token}` }, signal: AbortSignal.timeout(15_000) });
+    const body = await res.json();
+    return body?.success && typeof body.result?.subdomain === "string" && body.result.subdomain ? workersDevAddress(name, body.result.subdomain) : null;
+  } catch {
+    return null;
+  }
+}
+
 function account(opt, previous) {
   const chosen = opt.account ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? previous?.account_id;
   if (chosen) return chosen;
@@ -130,7 +152,8 @@ async function main() {
 
   const hosted = parseJsonc(readFileSync(join(ROOT, "wrangler.jsonc"), "utf8"));
   const previous = existsSync(CONFIG) ? parseJsonc(readFileSync(CONFIG, "utf8")) : null;
-  const name = opt.name ?? previous?.name ?? "heatmapseo";
+  // A first install gets a name of its own, never one another app (like the hosted "heatmapseo") already has.
+  const name = opt.name ?? previous?.name ?? freshWorkerName(randomBytes(4));
   if (previous && opt.name && opt.name !== previous.name) stop(`${SELFHOST_CONFIG} is for the Worker "${previous.name}". To set up "${opt.name}" instead, delete ${SELFHOST_CONFIG} first. Your existing Worker and database stay on Cloudflare.`);
   const dbName = previous?.d1_databases?.[0]?.database_name ?? name;
   const domain = opt.domain?.trim().toLowerCase();
@@ -139,14 +162,20 @@ async function main() {
 
   if (opt["dry-run"]) {
     // Checks the inputs the same way a real run does.
-    const draft = config({ name: dbName, id: "<your D1 database id>" }, previous?.account_id ?? "<your account id>");
+    const draft = config({ name: dbName, id: "<your D1 database id>" }, opt.account ?? process.env.CLOUDFLARE_ACCOUNT_ID ?? previous?.account_id ?? "<your account id>");
     say(`Dry run. Nothing is created or changed. A real run would:
-  1. find your Cloudflare account
-  2. ${previous ? `use the D1 database "${dbName}"` : `create the D1 database "${dbName}" (or reuse one with that name)`}
+  1. find your Cloudflare account${previous ? "" : `, and stop if it already has a Worker or D1 database named "${name}"`}
+  2. ${previous ? `use the D1 database "${dbName}"` : `create the D1 database "${dbName}"`}
   3. write ${SELFHOST_CONFIG}:\n\n${formatSelfhostConfig(draft)}
   4. apply the migrations: wrangler d1 migrations apply DB --remote --config ${SELFHOST_CONFIG}
   5. build and deploy the Worker "${name}" to ${url ?? `https://${name}.<your-subdomain>.workers.dev`}
-  6. set BETTER_AUTH_SECRET and HEATMAPSEO_SECRET if they aren't set yet${opt.admin ? ", and ADMIN_EMAILS" : ""}`);
+  6. set BETTER_AUTH_SECRET and HEATMAPSEO_SECRET if they aren't set yet${opt.admin ? ", and ADMIN_EMAILS" : ""}${
+    previous || opt.name
+      ? ""
+      : `
+
+"${name}" is a random name: a real run picks a new one. Pass --name to choose it yourself.`
+  }`);
     return;
   }
 
@@ -154,6 +183,15 @@ async function main() {
   const accountId = account(opt, previous);
   // Every wrangler command below acts on this account, even before the config file exists.
   const env = { ...process.env, CLOUDFLARE_ACCOUNT_ID: accountId };
+  if (!previous) {
+    // A first install must never land on a Worker that is already there: the deploy would replace it.
+    const worker = capture(bin("wrangler"), ["deployments", "list", "--name", name, "--json"], env);
+    if (worker.ok)
+      stop(
+        `This Cloudflare account already has a Worker named "${name}", and deploying would replace it. Run this again with --name <a new name>.\nIf that Worker is your own earlier self-host, run this where its ${SELFHOST_CONFIG} is, or copy that file here first.`,
+      );
+    if (!workerMissing(worker.out)) stop(`Couldn't check whether a Worker named "${name}" already exists, so nothing was changed:\n${worker.out}`);
+  }
 
   step(2, `D1 database "${dbName}"`);
   const findDb = () => {
@@ -161,15 +199,27 @@ async function main() {
     if (!list.ok) stop(`Couldn't list your D1 databases:\n${list.out}`);
     return list.json.find((d) => d.name === dbName) ?? null;
   };
-  let db = findDb();
-  if (db) say(`Using the existing database (${db.uuid}).`);
+  const found = findDb();
+  // Another app's database must never become this one's: a first install makes its own.
+  if (found && !previous) stop(`This Cloudflare account already has a D1 database named "${dbName}". A new install makes its own database, so run this again with --name <a new name>. Nothing was changed.`);
+  let dbId = found?.uuid;
+  if (dbId) say(`Using the existing database (${dbId}).`);
   else {
     // --no-update-config: wrangler must not add this database to wrangler.jsonc, the hosted app's config.
-    run(bin("wrangler"), ["d1", "create", dbName, "--no-update-config"], env);
-    db = findDb();
-    if (!db) stop(`The database "${dbName}" was created but doesn't show up in \`wrangler d1 list\` yet. Run this again in a minute.`);
+    const created = await tee(bin("wrangler"), ["d1", "create", dbName, "--no-update-config"], env);
+    if (!created.ok) stop("Creating the database failed. Fix the error above, then run `pnpm run selfhost` again.");
+    dbId = createdDatabaseId(created.out) ?? findDb()?.uuid;
+    if (!dbId) stop(`The database "${dbName}" was created, but its id wasn't in wrangler's output. Find it with \`npx wrangler d1 list\`, then ask for help in the repo's Discussions.`);
   }
-  const database = { name: dbName, id: db.uuid };
+  const database = { name: dbName, id: dbId };
+
+  // On workers.dev the address is <name>.<the account's subdomain>.workers.dev. Knowing it now means one deploy.
+  let guessed = false;
+  if (!url) {
+    url = await predictedAddress(env, accountId, name);
+    guessed = !!url;
+    if (url) say(`The app's address will be ${url}.`);
+  }
 
   step(3, `Writing ${SELFHOST_CONFIG}`);
   const write = () => writeFileSync(CONFIG, formatSelfhostConfig(config(database, accountId)));
@@ -187,11 +237,13 @@ async function main() {
     stop(
       "The deploy failed. If wrangler asked for a workers.dev subdomain, open Workers & Pages in the Cloudflare dashboard once to pick one. Then run `pnpm run selfhost` again.",
     );
-  const found = workersDevUrl(first.out, name);
-  const needsUrl = !url;
+  const deployed = workersDevUrl(first.out, name);
+  // Deployed without its address, or wrangler reports a different one than worked out: save the real one and
+  // deploy again once the secrets are in.
+  const needsUrl = !url || (guessed && deployed !== null && deployed !== url);
   if (needsUrl) {
-    if (!found) stop(`Deployed, but the workers.dev address wasn't in wrangler's output. Find it under Workers & Pages → ${name} in the Cloudflare dashboard, add it to "vars" in ${SELFHOST_CONFIG} as "BETTER_AUTH_URL", and run this again.`);
-    url = found;
+    if (!deployed) stop(`Deployed, but the workers.dev address wasn't in wrangler's output. Find it under Workers & Pages → ${name} in the Cloudflare dashboard, add it to "vars" in ${SELFHOST_CONFIG} as "BETTER_AUTH_URL", and run this again.`);
+    url = deployed;
     write();
     say(`\nThe app's address is ${url}. Saved it as BETTER_AUTH_URL.`);
   }

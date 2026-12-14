@@ -111,13 +111,48 @@ ${JSON.stringify(config, null, "\t")}
 `;
 }
 
+/** Terminal output without its colour codes. */
+const plain = (output) => String(output).replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
+
 /**
  * The https://<name>.<subdomain>.workers.dev URL in `wrangler deploy`'s output, or null.
  * @param {string} output
  * @param {string} name
  */
 export function workersDevUrl(output, name) {
-  const plain = String(output).replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
-  const m = new RegExp(`https://${name.replace(/[^a-z0-9-]/g, "")}\\.[a-z0-9-]+\\.workers\\.dev\\b`, "i").exec(plain);
+  const m = new RegExp(`https://${name.replace(/[^a-z0-9-]/g, "")}\\.[a-z0-9-]+\\.workers\\.dev\\b`, "i").exec(plain(output));
   return m ? m[0].toLowerCase() : null;
+}
+
+/**
+ * The address a Worker gets on the account's workers.dev subdomain.
+ * @param {string} name
+ * @param {string} subdomain
+ */
+export const workersDevAddress = (name, subdomain) => `https://${name}.${subdomain}.workers.dev`.toLowerCase();
+
+/**
+ * A Worker name for a first install that nothing in the account is likely to have already:
+ * heatmapseo- and 4 letters and digits, from the random bytes given.
+ * @param {Uint8Array} bytes
+ */
+export function freshWorkerName(bytes) {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  return `heatmapseo-${Array.from(bytes.subarray(0, 4), (b) => chars[b % chars.length]).join("")}`;
+}
+
+/**
+ * Whether wrangler's error says there is no such Worker (Cloudflare's code 10007), which is how
+ * `wrangler deployments list --name <name>` answers for a name that is free.
+ * @param {string} output
+ */
+export const workerMissing = (output) => /\b10007\b/.test(plain(output));
+
+/**
+ * The new database's id in `wrangler d1 create`'s output (it prints a config snippet), or null.
+ * @param {string} output
+ */
+export function createdDatabaseId(output) {
+  const m = /database_id["'\s]*[:=]\s*["']([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})["']/i.exec(plain(output));
+  return m ? m[1].toLowerCase() : null;
 }
