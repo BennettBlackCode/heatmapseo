@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in HeatmapSEO doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please check the open issues first. To report a security problem, use [private reporting](https://github.com/BennettBlackCode/heatmapseo/security/advisories/new) instead.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - The hosted app (app.heatmapseo.com)
+        - My own self-hosted install
+        - Local development (pnpm dev)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Tell us what you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: If you self-host, the commit you're running (git rev-parse --short HEAD).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Browser console errors, `wrangler tail` output or screenshots help. Remove keys, emails and other private data first.

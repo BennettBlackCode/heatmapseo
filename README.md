@@ -10,9 +10,15 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/BennettBlackCode/heatmapseo/actions/workflows/ci.yml"><img src="https://github.com/BennettBlackCode/heatmapseo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
+</p>
+
+<p align="center">
   <a href="https://heatmapseo.com">Website</a> ·
   <a href="https://app.heatmapseo.com">App</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#deploy">Deploy</a> ·
   <a href="#mcp-and-agents">MCP</a>
 </p>
 
@@ -54,7 +60,7 @@ Tap a pin to see the full results at that spot.
 
 ## Quickstart
 
-You need Node 20+ and pnpm. No API keys are needed: with no DataForSEO key set, scans run on built-in demo data.
+You need Node 22.18 or newer and pnpm 10. No API keys are needed: with no DataForSEO key set, scans run on built-in demo data.
 
 ```bash
 pnpm install
@@ -65,7 +71,7 @@ npx wrangler d1 migrations apply DB --local
 pnpm dev
 ```
 
-Open http://localhost:3000 and sign up. Under `pnpm dev` no email is sent: the verification link is printed in the terminal. No Cloudflare account or login is needed for any of this.
+Open http://localhost:3000 and sign up. Under `pnpm dev` no email is sent: the verification link is printed in the terminal. No Cloudflare account or login is needed for any of this. On demo data, any business name you type in the picker gets sample results.
 
 A new workspace starts on the Free plan, so most tools are locked. On your own install, give yourself every feature:
 
@@ -78,12 +84,12 @@ To force demo data even when a DataForSEO key is set, add `HEATMAPSEO_PROVIDER=m
 Checks:
 
 ```bash
-pnpm test && pnpm exec tsc --noEmit && pnpm lint
+pnpm test && pnpm typecheck && pnpm lint
 ```
 
 ## Configuration
 
-Local values go in `.dev.vars`. In production, secrets are set with `wrangler secret put NAME` and plain vars live in `wrangler.jsonc`.
+Local values go in `.dev.vars`. In production, plain vars go under `vars` in the Wrangler config (`wrangler.selfhost.jsonc` on a self-host) and secrets are set with `npx wrangler secret put NAME`.
 
 | Name | Required | What it does |
 |---|---|---|
@@ -103,7 +109,7 @@ Local values go in `.dev.vars`. In production, secrets are set with `wrangler se
 | `EMAIL_FROM` | No | Sender address. Default `HeatmapSEO <hello@heatmapseo.com>`. |
 | `EMAIL_BRAND`, `EMAIL_ACCENT` | No | The name and button colour in every email, so a self-host sends as itself. Default `HeatmapSEO`, `#18181b`. |
 | `EMAIL_TIPS` | No | `off` stops the getting-started tips (hosted only). |
-| `EMAIL_LOG_LINKS` | No | `1` prints email links to the log in production too. |
+| `EMAIL_LOG_LINKS` | No | `1` prints email links to the log in production when the `EMAIL` binding exists but can't send yet. Without the binding, links are always logged. |
 | `SCHEDULER_SUBREQUESTS` | No | Calls one cron tick may make. Default 40; 1000 on Workers Paid. |
 | `HEATMAPSEO_PROVIDER` | No | `mock` forces demo data everywhere. |
 | `CLOUDFLARE_ACCOUNT_ID` | No | Set in your shell, not `.dev.vars`: `pnpm dev` then uses the real `EMAIL` binding (needs `wrangler login`). |
@@ -111,7 +117,7 @@ Local values go in `.dev.vars`. In production, secrets are set with `wrangler se
 <details>
 <summary>Email</summary>
 
-Email goes through Cloudflare Email Service, using the `send_email` binding `EMAIL` in `wrangler.jsonc` (`lib/server/email.ts`). Onboard your own sender domain to Email Service and set `EMAIL_FROM`, `EMAIL_BRAND` and `EMAIL_ACCENT`: every email then carries your name and colour. Without the binding, or under `pnpm dev`, mail is logged to the console instead.
+Email goes through Cloudflare Email Service, using the `send_email` binding `EMAIL` in `wrangler.jsonc` (`lib/server/email.ts`). Onboard your own sender domain to Email Service and set `EMAIL_FROM`, `EMAIL_BRAND` and `EMAIL_ACCENT`: every email then carries your name and colour. On a self-host, `pnpm run selfhost --email-from "Your Name <you@yourdomain.com>"` adds the binding and the sender. Without the binding, or under `pnpm dev`, mail is logged to the console instead, links included, so `wrangler tail` shows them.
 
 Which emails go out, and when (`lib/server/lifecycle.ts`, run by the cron every 10 minutes):
 
@@ -134,9 +140,11 @@ Each send is recorded in `email_sends`, so nothing goes out twice.
 In Google Cloud → APIs & Services → Credentials, create an OAuth client (Web application). Add one redirect URI per host:
 
 ```
-https://app.heatmapseo.com/api/auth/callback/google
+https://<your app's host>/api/auth/callback/google
 http://localhost:3000/api/auth/callback/google
 ```
+
+Then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, in `.dev.vars` locally and as secrets in production.
 
 </details>
 
@@ -176,26 +184,26 @@ scripts/set-plan.sh <owner-email> <free|pro|lifetime> [--local|--remote]
 
 ## Deploy
 
-The app runs on Cloudflare Workers with a D1 database. `wrangler.jsonc` is the hosted install's config, so make it yours first:
-
-1. Create a database with `npx wrangler d1 create heatmapseo` and put its id in `database_id`.
-2. Change `name`, and the `WORKER_SELF_REFERENCE` service to the same name.
-3. Change `routes` to your domain, and `BETTER_AUTH_URL` and `EMAIL_FROM` in `vars`.
-4. Delete the vars you don't use: Stripe, `CF_SAAS_*`, `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN` and `SITE_ORIGINS`.
-5. For email, onboard your sending domain to Cloudflare Email Service, or delete the `send_email` block and mail is logged instead.
-
-Then:
+HeatmapSEO runs on Cloudflare Workers with a D1 database, and the Workers Free plan is enough to start. `wrangler.jsonc` is the hosted app's config, so leave it as it is and let the setup script write your own:
 
 ```bash
-npx wrangler secret put BETTER_AUTH_SECRET
-npx wrangler secret put HEATMAPSEO_SECRET
-npx wrangler secret put ADMIN_EMAILS
-npx wrangler d1 migrations apply DB --remote
-pnpm run deploy
-scripts/set-plan.sh you@example.com lifetime --remote   # after you sign up
+npx wrangler login
+pnpm run selfhost --admin you@example.com
 ```
 
-A cron trigger runs every 2 minutes to start due scans and collect running ones (`lib/server/scheduler.ts`).
+`pnpm run selfhost` creates a D1 database and writes `wrangler.selfhost.jsonc` with your Worker name and database, on workers.dev with no custom routes. Then it applies the migrations, builds, deploys, and sets `BETTER_AUTH_SECRET` and `HEATMAPSEO_SECRET` to random values. It prints your app's URL at the end. Add `--dry-run` to see the config first, `--domain seo.example.com` to serve the app on your own domain, or `--help` for every option. To update later, pull and run it again: it keeps your database, secrets and settings.
+
+Next, sign up. Until email is set up, the confirmation link goes to the Worker's log, so keep `npx wrangler tail --config wrangler.selfhost.jsonc` running while you sign up. Afterwards, give your workspace every feature:
+
+```bash
+scripts/set-plan.sh you@example.com lifetime --remote
+```
+
+A cron trigger runs every 2 minutes to start due scans and collect running ones (`lib/server/scheduler.ts`). Billing, the support chat and custom portal domains are extras of the hosted app. Each one stays off until its settings are added, and [AGENTS.md](AGENTS.md#what-a-self-host-can-leave-out) lists them.
+
+### Deploy with an AI agent
+
+Open the repo in Claude Code, or another coding agent, and ask it to "deploy this to my Cloudflare account". It follows [AGENTS.md](AGENTS.md): it asks which email you'll sign up with, checks your Wrangler login, shows you the config, runs `pnpm run selfhost` and walks you through the first sign-in.
 
 ## MCP and agents
 
@@ -231,12 +239,17 @@ components/       UI
 lib/server/       auth, workspaces, plans, scheduler, spend, one module per tool
 tools/            geo-grid, GBP audit, AI visibility, citations, reviews, prospects
 migrations/       D1 schema
+scripts/          self-host deploy (selfhost.mjs) and set-plan.sh
 skills/           the agent skill
 tests/            node:test suites
 custom-worker.ts  Worker entry: the gate and the cron handler
 ```
 
 Stack: Next.js 16 (App Router) on Cloudflare Workers via `@opennextjs/cloudflare`, D1, Better Auth, Tailwind v4, MapLibre with OpenFreeMap tiles, and the MCP TypeScript SDK.
+
+## Contributing
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup and checks, and [SECURITY.md](SECURITY.md) explains how to report a vulnerability privately.
 
 ## License
 
