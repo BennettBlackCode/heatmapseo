@@ -5,7 +5,7 @@ NEXTJS_ENV=development
 BETTER_AUTH_SECRET=
 # Locally the request's own host is used (localhost is allowed); this is the fallback.
 BETTER_AUTH_URL=http://localhost:3000
-# Comma-separated: who can open /admin, set plans and claim the pre-accounts data.
+# Comma-separated: who can open /admin (every workspace, and plans where billing is on) and claim the pre-accounts data.
 # In production: wrangler secret put ADMIN_EMAILS
 ADMIN_EMAILS=
 
@@ -48,8 +48,8 @@ DATAFORSEO_PASSWORD=
 # CF_SAAS_CNAME_TARGET=portals.example.com
 # CF_SAAS_WORKER=heatmapseo
 
-# Optional: billing for Pro (Stripe). Without these, checkout says billing isn't set up;
-# set plans by hand with scripts/set-plan.sh instead.
+# Optional: billing for Pro (Stripe), which is what the hosted app runs. Without the secret key and the
+# Pro price there are no plans: every workspace has every tool with no limits.
 # STRIPE_SECRET_KEY=sk_test_...
 # STRIPE_WEBHOOK_SECRET=whsec_...      # webhook: <your app>/api/billing/webhook
 # STRIPE_PRICE_PRO=price_...

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Set a workspace's plan from the command line.
+# Set a workspace's plan from the command line. For the hosted app only: an install without billing
+# (no Stripe settings) has no plans, and every workspace on it has every feature whatever is stored.
 #
 #   scripts/set-plan.sh <owner-email> <free|pro|lifetime> [--local|--remote] [more wrangler flags]
 #

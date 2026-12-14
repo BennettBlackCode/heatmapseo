@@ -33,7 +33,7 @@ pnpm dev
 ```
 
 - Sign up at http://localhost:3000/sign-up. No email is sent: the confirmation link is printed in the `pnpm dev` output.
-- New workspaces start on Free. Unlock everything with `scripts/set-plan.sh <email> lifetime`.
+- Without Stripe settings there are no plans, so every workspace has every tool with no limits. To work on the hosted app's plans, add placeholder `STRIPE_SECRET_KEY` and `STRIPE_PRICE_PRO` values to `.dev.vars`.
 - With no DataForSEO key, every scan runs on built-in demo data, and any business name typed in the picker gets sample results.
 - Before you commit, run `pnpm lint && pnpm typecheck && pnpm test`. The tests use Node's test runner and its built-in SQLite, with no network.
 - Schema changes go in a new numbered file in `migrations/`. Never edit a migration that has been applied.
@@ -45,7 +45,7 @@ pnpm dev
 3. Preview with `pnpm run selfhost --dry-run --admin <email>`. It prints the config it would write and changes nothing. Without `--name`, each first run picks a random name like `heatmapseo-k3x9`, so pass the same `--name` to both commands if the user wants a particular one.
 4. Deploy with `pnpm run selfhost --admin <email>`. On a first install it stops if the account already has a Worker or D1 database with that name. If it does, ask the user for another name, and never delete, rename or deploy over the existing one. The script creates the D1 database, writes `wrangler.selfhost.jsonc` (workers.dev and no custom routes unless `--domain` is given), applies the migrations, builds, deploys, and sets `BETTER_AUTH_SECRET` and `HEATMAPSEO_SECRET` to random values. It ends with the app's URL. It's safe to run again: it reuses the database, never changes a secret that is set, and redeploys. Re-runs find the install through `wrangler.selfhost.jsonc`, so keep that file.
 5. Without `--email-from`, nothing is emailed and the sign-up confirmation link goes to the Worker's log. Start `npx wrangler tail --config wrangler.selfhost.jsonc` in the background, have the user sign up at `<url>/sign-up`, then give them the `verify-email` link from the log.
-6. Unlock their workspace with `scripts/set-plan.sh <email> lifetime --remote` (it picks up `wrangler.selfhost.jsonc` by itself), or the user can do it at `<url>/admin`.
+6. There's nothing to unlock. A self-host has no billing, so it has no plans and every workspace has every feature.
 7. Optional real data: `npx wrangler secret put DATAFORSEO_LOGIN --config wrangler.selfhost.jsonc`, then the same for `DATAFORSEO_PASSWORD`. Each workspace can also save its own key in Settings.
 
 To update a self-host later, run `git pull && pnpm install && pnpm run selfhost`. New migrations are applied before the new code goes out.
@@ -56,9 +56,9 @@ Every integration the hosted app uses switches itself off when its settings are 
 
 | Integration | Turned on by | Without it |
 |---|---|---|
-| Billing (Stripe) | `STRIPE_SECRET_KEY` and `STRIPE_PRICE_PRO` | There's no checkout. The upgrade page says plans are set by hand, at /admin or with `scripts/set-plan.sh`. |
+| Billing (Stripe) | `STRIPE_SECRET_KEY` and `STRIPE_PRICE_PRO` | There are no plans. Every workspace has every tool with no limits, and nothing about plans or billing is shown. `scripts/set-plan.sh` is for the hosted app only. |
 | Support chat (Chatwoot) | `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN` and `CHATWOOT_HMAC_TOKEN` | There's no chat bubble, and no chat script is loaded. |
-| Custom portal domains (Cloudflare for SaaS) | `CF_SAAS_TOKEN`, `CF_SAAS_ZONE_ID`, `CF_SAAS_CNAME_TARGET` and `CF_SAAS_WORKER` | The add-on and domain cards are hidden, and every host serves the whole app. |
+| Custom portal domains (Cloudflare for SaaS) | `CF_SAAS_TOKEN`, `CF_SAAS_ZONE_ID`, `CF_SAAS_CNAME_TARGET` and `CF_SAAS_WORKER` | The domain card is hidden, and every host serves the whole app. With them set, a self-host's workspaces can add a domain without the hosted app's paid add-on. |
 | Email (Cloudflare Email Service) | the `send_email` binding `EMAIL` | Mail is written to the log with its link, for `wrangler tail`. |
 | DataForSEO | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD`, or a key saved in Settings | Scans run on demo data. |
 | Marketing site access | `SITE_ORIGINS` | No other origin can call the app. |
@@ -78,7 +78,7 @@ Every integration the hosted app uses switches itself off when its settings are 
 ## Where things live
 
 - `custom-worker.ts`: the Worker entry. It runs the access gate (`lib/server/gate.ts`) and the cron (`lib/server/scheduler.ts`, `lib/server/lifecycle.ts`).
-- `lib/server/entitlements.ts`: what each plan may do. Routes, the MCP server, the scheduler and the UI all ask here.
+- `lib/server/entitlements.ts`: what each plan may do. Routes, the MCP server, the scheduler and the UI all ask here. Without billing every workspace reads as `selfhost`, which has everything (`loadOrg` in `lib/server/tenant.ts`).
 - `lib/server/workspace.ts`: the signed-in workspace. Every query is scoped to its `org_id`.
 - `tools/`: one folder per tool (geo-grid, GBP audit, AI visibility, citations, reviews, prospects), each with a mock provider for demo data.
 - `app/mcp` and `lib/server/mcp/`: the MCP server. A new tool must say what it does to the world (`Effects` in `lib/server/mcp/tool.ts`): a tool that writes or spends gets no defaults for destructive, idempotent and open world.

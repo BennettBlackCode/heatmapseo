@@ -73,11 +73,7 @@ pnpm dev
 
 Open http://localhost:3000 and sign up. Under `pnpm dev` no email is sent: the verification link is printed in the terminal. No Cloudflare account or login is needed for any of this. On demo data, any business name you type in the picker gets sample results.
 
-A new workspace starts on the Free plan, so most tools are locked. On your own install, give yourself every feature:
-
-```bash
-scripts/set-plan.sh you@example.com lifetime
-```
+Without Stripe settings there are no plans, so every workspace has every tool with no scan limits.
 
 To force demo data even when a DataForSEO key is set, add `HEATMAPSEO_PROVIDER=mock` to `.dev.vars`.
 
@@ -96,11 +92,11 @@ Local values go in `.dev.vars`. In production, plain vars go under `vars` in the
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions. 32+ random characters. |
 | `HEATMAPSEO_SECRET` | Yes | Seals each workspace's saved provider keys. Never change it once keys are saved. |
 | `BETTER_AUTH_URL` | Production | The app's public URL. Locally the request's host is used. |
-| `ADMIN_EMAILS` | No | Comma-separated emails that can open `/admin` and set plans. A secret in production. |
-| `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | No | The platform key: Free scans and Pro's included scans. Empty means demo data. |
+| `ADMIN_EMAILS` | No | Comma-separated emails that can open `/admin`, which lists every workspace (and sets plans where billing is on). A secret in production. |
+| `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | No | The install's key, which every workspace's scans run on until it saves its own. On the hosted app it runs Free scans and Pro's included scans. Empty means demo data. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Turns on "Continue with Google". |
 | `GOOGLE_PLACES_API_KEY` | No | Autocomplete in the business picker. |
-| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO`, `STRIPE_WEBHOOK_SECRET` | No | Billing for Pro. Any paying subscription counts as Pro. The webhook is `/api/billing/webhook`. |
+| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO`, `STRIPE_WEBHOOK_SECRET` | No | Billing for Pro. Any paying subscription counts as Pro. The webhook is `/api/billing/webhook`. Without the first two there are no plans. |
 | `STRIPE_PRICE_PORTAL_DOMAIN` | No | The custom portal domain add-on's monthly price. |
 | `CF_SAAS_TOKEN`, `CF_SAAS_ZONE_ID`, `CF_SAAS_CNAME_TARGET`, `CF_SAAS_WORKER` | No | Custom domains for client portals, through Cloudflare for SaaS on your zone. |
 | `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN`, `CHATWOOT_HMAC_TOKEN` | No | A support chat bubble for signed-in users, from a Chatwoot website inbox with identity validation on. |
@@ -151,6 +147,8 @@ Then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, in `.dev.vars` locally a
 <details>
 <summary>Plans</summary>
 
+Plans exist only where billing (Stripe) is set up, which is the hosted app. On an install without it, every workspace has every tool with no limits. Grids go up to 21×21, Instant and repeating scans run on the install's DataForSEO key, teams have no seat limit, share links carry no badge, and nothing is counted. Only a workspace's own monthly spend cap applies, if it sets one. Nothing about plans or billing is shown.
+
 The rules live in `lib/server/entitlements.ts` and are enforced on the server.
 
 | | Free | Pro ($39/mo) |
@@ -163,7 +161,7 @@ The rules live in `lib/server/entitlements.ts` and are enforced on the server.
 | Team | 1 seat | 5 seats |
 | Share links | "Made with HeatmapSEO" badge | the workspace's branding |
 
-Included scans count as 9×9 grids, reset on the 1st of each month (UTC) and don't roll over. Grids bigger than 9×9 run on the workspace's own key, uncounted. A hidden monthly ceiling on platform spend backs them up. `lifetime` has Pro's rules and is granted by hand; workspaces stored as `starter` or `agency` (the plans before Pro) read as Pro. Admins set plans at `/admin` or with:
+Included scans count as 9×9 grids, reset on the 1st of each month (UTC) and don't roll over. Grids bigger than 9×9 run on the workspace's own key, uncounted. A hidden monthly ceiling on platform spend backs them up. `lifetime` has Pro's rules and is granted by hand; workspaces stored as `starter` or `agency` (the plans before Pro) read as Pro. On the hosted app, admins set plans at `/admin` or with this script, which a self-host doesn't need:
 
 ```bash
 scripts/set-plan.sh <owner-email> <free|pro|lifetime> [--local|--remote]
@@ -193,11 +191,7 @@ pnpm run selfhost --admin you@example.com
 
 `pnpm run selfhost` creates a D1 database and writes `wrangler.selfhost.jsonc` with your Worker name and database, on workers.dev with no custom routes. Then it applies the migrations, builds, deploys, and sets `BETTER_AUTH_SECRET` and `HEATMAPSEO_SECRET` to random values. It prints your app's URL at the end. The Worker is named `heatmapseo-` plus 4 random letters and digits unless you pass `--name`. A first install stops if your account already has a Worker or D1 database with that name, so it never replaces another app. Add `--dry-run` to see the config first, `--domain seo.example.com` to serve the app on your own domain, or `--help` for every option. To update later, pull and run it again: it keeps your database, secrets and settings. Keep `wrangler.selfhost.jsonc`, because later runs use it to find your Worker.
 
-Next, sign up. Until email is set up, the confirmation link goes to the Worker's log, so keep `npx wrangler tail --config wrangler.selfhost.jsonc` running while you sign up. Afterwards, give your workspace every feature:
-
-```bash
-scripts/set-plan.sh you@example.com lifetime --remote
-```
+Next, sign up. Until email is set up, the confirmation link goes to the Worker's log, so keep `npx wrangler tail --config wrangler.selfhost.jsonc` running while you sign up. Your install has no billing, so it has no plans and every workspace has every feature from the start.
 
 A cron trigger runs every 2 minutes to start due scans and collect running ones (`lib/server/scheduler.ts`). Billing, the support chat and custom portal domains are extras of the hosted app. Each one stays off until its settings are added, and [AGENTS.md](AGENTS.md#what-a-self-host-can-leave-out) lists them.
 
@@ -241,7 +235,7 @@ components/       UI
 lib/server/       auth, workspaces, plans, scheduler, spend, one module per tool
 tools/            geo-grid, GBP audit, AI visibility, citations, reviews, prospects
 migrations/       D1 schema
-scripts/          self-host deploy (selfhost.mjs) and set-plan.sh
+scripts/          self-host deploy (selfhost.mjs), and set-plan.sh for the hosted app
 skills/           the agent skill
 tests/            node:test suites
 custom-worker.ts  Worker entry: the gate and the cron handler

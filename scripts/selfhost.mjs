@@ -37,7 +37,7 @@ Options:
                         letters and digits. A first install stops if the account already has a Worker
                         or D1 database with that name. Later runs use the name in ${SELFHOST_CONFIG}.
   --account <id>        Cloudflare account id, when your login has more than one account.
-  --admin <emails>      Comma-separated emails that may open /admin and set plans (ADMIN_EMAILS).
+  --admin <emails>      Comma-separated emails that may open /admin (ADMIN_EMAILS).
   --domain <host>       Also serve the app on your own domain, on a zone in the same Cloudflare account.
   --email-from <from>   Send email with Cloudflare Email Service from this sender, like
                         "SEO Reports <reports@youragency.com>". Onboard the domain to Email Service first.
@@ -268,7 +268,6 @@ async function main() {
   }
 
   const emailOn = !!(opt["email-from"] || previous?.send_email?.length);
-  const admin = opt.admin || have.has("ADMIN_EMAILS");
   say(`
 Done. HeatmapSEO is live at ${url}${workersDevNote(url) && `\n${workersDevNote(url)}`}
 
@@ -281,15 +280,7 @@ Next:
      before you sign up, then open the link it prints:
        npx wrangler tail --config ${SELFHOST_CONFIG}`
   }
-  2. New workspaces start on the Free plan. Give yours every feature with:
-       scripts/set-plan.sh you@example.com lifetime --remote${
-         admin
-           ? `
-     or as an admin at ${url}/admin.`
-           : `
-     To manage plans in the browser instead, run this again with --admin you@example.com and use ${url}/admin.`
-       }
-  3. Scans run on demo data until a DataForSEO key is added, either per workspace in Settings or for the
+  2. Scans run on demo data until a DataForSEO key is added, either per workspace in Settings or for the
      whole install with:
        npx wrangler secret put DATAFORSEO_LOGIN --config ${SELFHOST_CONFIG}
        npx wrangler secret put DATAFORSEO_PASSWORD --config ${SELFHOST_CONFIG}
