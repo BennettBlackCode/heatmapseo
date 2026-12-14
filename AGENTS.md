@@ -81,5 +81,6 @@ Every integration the hosted app uses switches itself off when its settings are 
 - `lib/server/entitlements.ts`: what each plan may do. Routes, the MCP server, the scheduler and the UI all ask here.
 - `lib/server/workspace.ts`: the signed-in workspace. Every query is scoped to its `org_id`.
 - `tools/`: one folder per tool (geo-grid, GBP audit, AI visibility, citations, reviews, prospects), each with a mock provider for demo data.
-- `app/mcp` and `lib/server/mcp/`: the MCP server.
+- `app/mcp` and `lib/server/mcp/`: the MCP server. A new tool must say what it does to the world (`Effects` in `lib/server/mcp/tool.ts`): a tool that writes or spends gets no defaults for destructive, idempotent and open world.
+- `server.json`: the hosted server's MCP Registry listing. Its version, title, description and icon match `SERVER_INFO` in `lib/server/mcp/server.ts` and the version in `package.json`, and `tests/mcp.test.ts` fails if they drift.
 - `scripts/selfhost.mjs` and `scripts/selfhost-config.mjs`: the self-host deploy. `tests/selfhost.test.ts` checks that a self-host never inherits the hosted app's names, ids or vars. If you add a binding to `wrangler.jsonc`, teach `selfhostConfig()` about it.

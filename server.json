@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.heatmapseo/mcp",
+  "title": "HeatmapSEO",
+  "description": "Google Maps rank heatmaps, GBP audits, citations, reviews and AI visibility for local SEO agencies.",
+  "version": "1.0.0",
+  "websiteUrl": "https://heatmapseo.com",
+  "repository": {
+    "url": "https://github.com/BennettBlackCode/heatmapseo",
+    "source": "github",
+    "id": "1491793428"
+  },
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/BennettBlackCode/heatmapseo/main/.github/assets/logo-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.heatmapseo.com/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "A HeatmapSEO API key, sent as a Bearer token. Create one in HeatmapSEO under Settings → API keys.",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {api_key}",
+          "variables": {
+            "api_key": {
+              "description": "Your HeatmapSEO API key.",
+              "isRequired": true,
+              "isSecret": true,
+              "placeholder": "hs_..."
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

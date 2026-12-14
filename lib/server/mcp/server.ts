@@ -121,11 +121,21 @@ function register(server: McpServer, t: McpTool, ctx: AgentCtx) {
   );
 }
 
+/** Who this server is, as clients see it on initialize. server.json (the MCP Registry listing) says the same: tests/mcp.test.ts keeps them in step. */
+const SERVER_INFO = {
+  name: "heatmapseo",
+  title: "HeatmapSEO",
+  version: "1.0.0",
+  description: "Google Maps rank heatmaps, GBP audits, citations, reviews and AI visibility for local SEO agencies.",
+  websiteUrl: "https://heatmapseo.com",
+  icons: [{ src: "https://raw.githubusercontent.com/BennettBlackCode/heatmapseo/main/.github/assets/logo-512.png", mimeType: "image/png", sizes: ["512x512"] }],
+};
+
 /** A handler for one MCP request. `ctx` is what the caller's API key was checked against. */
 export function mcpHandler(ctx: AgentCtx) {
   return createMcpHandler(
     () => {
-      const server = new McpServer({ name: "heatmapseo", title: "HeatmapSEO", version: "1.0.0" }, { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
+      const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
       for (const t of agentTools()) register(server, t, ctx);
       return server;
     },

@@ -226,6 +226,8 @@ The app serves an MCP endpoint that acts as one workspace.
 
 Tools cover scans, schedules, GBP audits, citations, reviews, AI visibility, clients and budget. Tools that spend money have a matching estimate tool and take a `maxCostUsd` ceiling. An agent skill with the full workflow is in `skills/heatmapseo/SKILL.md`.
 
+Every tool carries MCP annotations that say whether it only reads, spends, or can remove something, so a client can ask before the risky ones. [`server.json`](server.json) describes the hosted server for the official MCP Registry.
+
 ## Project layout
 
 ```

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { agentTools, mcpHandler } from "../lib/server/mcp/server";
 import type { AgentCtx } from "../lib/server/mcp/tool";
@@ -38,14 +39,39 @@ test("tools that remove or replace something are marked destructive, and adding 
   for (const t of tools.filter((x) => x.annotations.readOnlyHint)) assert.equal(t.annotations.destructiveHint, false, t.name);
 });
 
-test("an MCP client sees the annotations in tools/list", async () => {
+/** One JSON-RPC call to the MCP endpoint, as a client makes it with a valid key. */
+async function call<T>(method: string, params: object): Promise<T> {
   const ctx = { db: {}, org: "org", payer: { id: "org", plan: "pro", creds: {} }, creds: {}, origin: "https://app.example.test", demo: true } as unknown as AgentCtx;
   const res = await mcpHandler(ctx).fetch(
-    new Request("https://app.example.test/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) }),
+    new Request("https://app.example.test/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }),
     { authInfo: { token: "", clientId: "key", scopes: [] } },
   );
   assert.equal(res.status, 200);
   const text = await res.text();
-  const body = JSON.parse(/^data: (.*)$/m.exec(text)?.[1] ?? text) as { result: { tools: { name: string; annotations: unknown }[] } };
-  assert.deepEqual(Object.fromEntries(body.result.tools.map((t) => [t.name, t.annotations])), Object.fromEntries(tools.map((t) => [t.name, t.annotations])));
+  return (JSON.parse(/^data: (.*)$/m.exec(text)?.[1] ?? text) as { result: T }).result;
+}
+
+test("an MCP client sees the annotations in tools/list", async () => {
+  const { tools: listed } = await call<{ tools: { name: string; annotations: unknown }[] }>("tools/list", {});
+  assert.deepEqual(Object.fromEntries(listed.map((t) => [t.name, t.annotations])), Object.fromEntries(tools.map((t) => [t.name, t.annotations])));
+});
+
+test("server.json, the MCP Registry listing, matches the server and the repo", async () => {
+  const listing = JSON.parse(readFileSync(new URL("../server.json", import.meta.url), "utf8"));
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const { serverInfo } = await call<{ serverInfo: Record<string, unknown> }>("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+  for (const field of ["title", "version", "description", "websiteUrl", "icons"]) assert.deepEqual(serverInfo[field], listing[field], field);
+  assert.equal(listing.version, pkg.version, "a release bumps package.json, the server and server.json together");
+
+  assert.match(listing.name, /^com\.heatmapseo\/[a-z0-9._-]+$/);
+  assert.ok(listing.description.length <= 100, "the registry caps descriptions at 100 characters");
+  const [remote] = listing.remotes;
+  assert.equal(remote.type, "streamable-http");
+  assert.equal(new URL(remote.url).pathname, "/mcp");
+  const [auth] = remote.headers;
+  assert.deepEqual([auth.name, auth.value, auth.isSecret, auth.variables.api_key.isSecret], ["Authorization", "Bearer {api_key}", true, true]);
+  for (const icon of listing.icons) {
+    const path = /^https:\/\/raw\.githubusercontent\.com\/BennettBlackCode\/heatmapseo\/main\/(.+)$/.exec(icon.src)?.[1];
+    assert.ok(path && existsSync(new URL(`../${path}`, import.meta.url)), `${icon.src} is a file in this repo`);
+  }
 });
