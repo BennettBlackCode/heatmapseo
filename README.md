@@ -31,7 +31,8 @@
 - **Repeating scans.** Weekly, monthly or custom schedules, with a monthly spend cap.
 - **More local SEO tools.** GBP audit against competitors, citation checker, review tracking, AI visibility and prospect reports.
 - **Sharing.** Public share links with the workspace's logo and colors. Workspaces have team seats.
-- **MCP server.** Claude or any MCP client can list scans, read results and schedule new ones.
+- **Heatmap images.** Every scan has a PNG of its heatmap, with the business, keyword, numbers and branding, at `/share/<token>/heatmap.png` for anyone with the link and at `/api/geogrid/scans/<id>/heatmap.png` for the workspace. It's also the share link's preview image in chats and social posts.
+- **MCP server.** Claude or any MCP client can list scans, read results and schedule new ones. `get_scan` sends the heatmap as an image, so the agent sees the map itself.
 
 ## Demo
 
@@ -220,6 +221,8 @@ The app serves an MCP endpoint that acts as one workspace.
 ```
 
 Tools cover scans, schedules, GBP audits, citations, reviews, AI visibility, clients and budget. Tools that spend money have a matching estimate tool and take a `maxCostUsd` ceiling. An agent skill with the full workflow is in `skills/heatmapseo/SKILL.md`.
+
+`get_scan` returns the heatmap as a PNG (MCP image content) next to its text summary, so Claude reads the map the way a person would. The text links the image too: `/api/geogrid/scans/<id>/heatmap.png` opens with the same API key in the `Authorization` header, and `/share/<token>/heatmap.png` opens for anyone while the scan's share link is on.
 
 Every tool carries MCP annotations that say whether it only reads, spends, or can remove something, so a client can ask before the risky ones. [`server.json`](server.json) describes the hosted server for the official MCP Registry.
 
