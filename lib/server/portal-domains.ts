@@ -17,7 +17,7 @@
  *
  * No Next.js imports: tests load this, with `fetch` swapped out.
  */
-import { billingOn } from "./billing-env";
+import { plansOn } from "./billing-env";
 import type { D1 } from "./d1";
 
 export interface SaasEnv {
@@ -97,9 +97,9 @@ async function row(db: D1, orgId: string): Promise<Row | null> {
   }
 }
 
-/** Whether the workspace pays for the add-on. A self-host (no billing) sells nothing, so there it is always on. */
+/** Whether the workspace pays for the add-on. A self-host (no plans) sells nothing, so there it is always on. */
 export async function hasDomainAddon(db: D1, orgId: string): Promise<boolean> {
-  if (!billingOn()) return true;
+  if (!plansOn()) return true;
   try {
     return !!(await db.prepare("SELECT portal_domain_addon FROM organization WHERE id = ?1").bind(orgId).first<{ portal_domain_addon: number }>())?.portal_domain_addon;
   } catch {
@@ -118,7 +118,7 @@ export async function domainOwner(db: D1, hostname: string): Promise<string | nu
   try {
     const r = await db
       .prepare("SELECT d.org_id FROM portal_domains d JOIN organization o ON o.id = d.org_id WHERE d.hostname = ?1 AND d.status = 'active' AND (o.portal_domain_addon = 1 OR ?2 = 0)")
-      .bind(hostname.toLowerCase(), billingOn() ? 1 : 0)
+      .bind(hostname.toLowerCase(), plansOn() ? 1 : 0)
       .first<{ org_id: string }>();
     return r?.org_id ?? null;
   } catch {

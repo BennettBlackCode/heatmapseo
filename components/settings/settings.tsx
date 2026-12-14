@@ -79,7 +79,7 @@ export function Settings({ tab }: { tab: SettingsTab }) {
         <h1 className="sr-only">Settings</h1>
         {status?.provider === "mock" && <DemoBadge />}
         <div className="scroll-quiet -mx-1 max-w-full overflow-x-auto px-1 max-sm:w-full">
-          <SegmentedControl label="Settings section" options={ws?.billing === false ? TABS.filter((t) => !t.hosted) : TABS} value={tab} onChange={(t) => router.push(t === "setup" ? "/settings" : `/settings/${t}`)} />
+          <SegmentedControl label="Settings section" options={ws?.plan === "selfhost" ? TABS.filter((t) => !t.hosted) : TABS} value={tab} onChange={(t) => router.push(t === "setup" ? "/settings" : `/settings/${t}`)} />
         </div>
       </div>
 

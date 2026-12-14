@@ -33,7 +33,7 @@ pnpm dev
 ```
 
 - Sign up at http://localhost:3000/sign-up. No email is sent: the confirmation link is printed in the `pnpm dev` output.
-- Without Stripe settings there are no plans, so every workspace has every tool with no limits. To work on the hosted app's plans, add placeholder `STRIPE_SECRET_KEY` and `STRIPE_PRICE_PRO` values to `.dev.vars`.
+- Locally there are no plans, so every workspace has every tool with no limits. `.dev.vars.example` sets `HEATMAPSEO_HOSTED=false` to turn off the hosted app's marker in `wrangler.jsonc`. To work on the hosted app's plans, remove that line.
 - With no DataForSEO key, every scan runs on built-in demo data, and any business name typed in the picker gets sample results.
 - Before you commit, run `pnpm lint && pnpm typecheck && pnpm test`. The tests use Node's test runner and its built-in SQLite, with no network.
 - Schema changes go in a new numbered file in `migrations/`. Never edit a migration that has been applied.
@@ -56,7 +56,7 @@ Every integration the hosted app uses switches itself off when its settings are 
 
 | Integration | Turned on by | Without it |
 |---|---|---|
-| Billing (Stripe) | `STRIPE_SECRET_KEY` and `STRIPE_PRICE_PRO` | There are no plans. Every workspace has every tool with no limits, and nothing about plans or billing is shown. `scripts/set-plan.sh` is for the hosted app only. |
+| Billing (Stripe) | `STRIPE_SECRET_KEY` and `STRIPE_PRICE_PRO` | There are no plans. Every workspace has every tool with no limits, and nothing about plans or billing is shown. `scripts/set-plan.sh` is for the hosted app only. Never set `HEATMAPSEO_HOSTED` on a self-host: it marks the hosted app, where plans always apply. The script leaves it out. |
 | Support chat (Chatwoot) | `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN` and `CHATWOOT_HMAC_TOKEN` | There's no chat bubble, and no chat script is loaded. |
 | Custom portal domains (Cloudflare for SaaS) | `CF_SAAS_TOKEN`, `CF_SAAS_ZONE_ID`, `CF_SAAS_CNAME_TARGET` and `CF_SAAS_WORKER` | The domain card is hidden, and every host serves the whole app. With them set, a self-host's workspaces can add a domain without the hosted app's paid add-on. |
 | Email (Cloudflare Email Service) | the `send_email` binding `EMAIL` | Mail is written to the log with its link, for `wrangler tail`. |
@@ -78,7 +78,7 @@ Every integration the hosted app uses switches itself off when its settings are 
 ## Where things live
 
 - `custom-worker.ts`: the Worker entry. It runs the access gate (`lib/server/gate.ts`) and the cron (`lib/server/scheduler.ts`, `lib/server/lifecycle.ts`).
-- `lib/server/entitlements.ts`: what each plan may do. Routes, the MCP server, the scheduler and the UI all ask here. Without billing every workspace reads as `selfhost`, which has everything (`loadOrg` in `lib/server/tenant.ts`).
+- `lib/server/entitlements.ts`: what each plan may do. Routes, the MCP server, the scheduler and the UI all ask here. Where plans don't apply (`plansOn` in `lib/server/billing-env.ts`), every workspace reads as `selfhost`, which has everything (`loadOrg` in `lib/server/tenant.ts`).
 - `lib/server/workspace.ts`: the signed-in workspace. Every query is scoped to its `org_id`.
 - `tools/`: one folder per tool (geo-grid, GBP audit, AI visibility, citations, reviews, prospects), each with a mock provider for demo data.
 - `app/mcp` and `lib/server/mcp/`: the MCP server. A new tool must say what it does to the world (`Effects` in `lib/server/mcp/tool.ts`): a tool that writes or spends gets no defaults for destructive, idempotent and open world.

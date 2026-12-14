@@ -54,6 +54,10 @@ DATAFORSEO_PASSWORD=
 # STRIPE_WEBHOOK_SECRET=whsec_...      # webhook: <your app>/api/billing/webhook
 # STRIPE_PRICE_PRO=price_...
 
+# wrangler.jsonc marks the hosted app with HEATMAPSEO_HOSTED=true, so plans always apply there. This turns
+# that off locally, so you work like a self-host, with no plans. Remove it to work on the hosted app's plans.
+HEATMAPSEO_HOSTED=false
+
 # Optional: support chat, a Chatwoot website inbox with "Enforce user identity validation" on.
 # CHATWOOT_URL=https://chat.example.com
 # CHATWOOT_WEBSITE_TOKEN=

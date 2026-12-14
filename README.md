@@ -73,7 +73,7 @@ pnpm dev
 
 Open http://localhost:3000 and sign up. Under `pnpm dev` no email is sent: the verification link is printed in the terminal. No Cloudflare account or login is needed for any of this. On demo data, any business name you type in the picker gets sample results.
 
-Without Stripe settings there are no plans, so every workspace has every tool with no scan limits.
+Your local install works like a self-host: it has no plans, so every workspace has every tool with no scan limits. (`.dev.vars.example` sets `HEATMAPSEO_HOSTED=false`, which turns off the hosted app's marker in `wrangler.jsonc`.)
 
 To force demo data even when a DataForSEO key is set, add `HEATMAPSEO_PROVIDER=mock` to `.dev.vars`.
 
@@ -108,6 +108,7 @@ Local values go in `.dev.vars`. In production, plain vars go under `vars` in the
 | `EMAIL_LOG_LINKS` | No | `1` prints email links to the log in production when the `EMAIL` binding exists but can't send yet. Without the binding, links are always logged. |
 | `SCHEDULER_SUBREQUESTS` | No | Calls one cron tick may make. Default 40; 1000 on Workers Paid. |
 | `HEATMAPSEO_PROVIDER` | No | `mock` forces demo data everywhere. |
+| `HEATMAPSEO_HOSTED` | No | `true` marks the hosted app, and `wrangler.jsonc` sets it. Plans then always apply, even if the Stripe settings go missing. Never set it on a self-host. |
 | `CLOUDFLARE_ACCOUNT_ID` | No | Set in your shell, not `.dev.vars`: `pnpm dev` then uses the real `EMAIL` binding (needs `wrangler login`). |
 
 <details>
@@ -147,7 +148,7 @@ Then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, in `.dev.vars` locally a
 <details>
 <summary>Plans</summary>
 
-Plans exist only where billing (Stripe) is set up, which is the hosted app. On an install without it, every workspace has every tool with no limits. Grids go up to 21×21, Instant and repeating scans run on the install's DataForSEO key, teams have no seat limit, share links carry no badge, and nothing is counted. Only a workspace's own monthly spend cap applies, if it sets one. Nothing about plans or billing is shown.
+Plans apply on the hosted app, which `wrangler.jsonc` marks with `HEATMAPSEO_HOSTED`, and on any install where Stripe is set up. If the hosted app ever loses its Stripe settings, workspaces keep their stored plans and an error is logged. On any other install, every workspace has every tool with no limits. Grids go up to 21×21, Instant and repeating scans run on the install's DataForSEO key, teams have no seat limit, share links carry no badge, and nothing is counted. Only a workspace's own monthly spend cap applies, if it sets one. Nothing about plans or billing is shown.
 
 The rules live in `lib/server/entitlements.ts` and are enforced on the server.
 

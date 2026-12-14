@@ -81,6 +81,8 @@ export function selfhostConfig(hosted, { name, accountId, database, url, domain,
   const routes = domain ? [{ pattern: domain, custom_domain: true }] : prev.routes?.length ? prev.routes : null;
   const email = emailFrom || prev.send_email?.length ? (hosted.send_email?.length ? hosted.send_email : [{ name: "EMAIL" }]) : null;
   const vars = { ...prev.vars };
+  // Marks the hosted app, where plans always apply. A self-host must never have it, even if it was added by hand.
+  delete vars.HEATMAPSEO_HOSTED;
   if (url) vars.BETTER_AUTH_URL = url.replace(/\/+$/, "");
   if (emailFrom) vars.EMAIL_FROM = emailFrom;
 

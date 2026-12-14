@@ -30,6 +30,7 @@ test("a self-host gets the hosted app's build settings and none of its accounts,
   assert.equal(c.routes, undefined, "no custom routes by default");
   assert.equal(c.send_email, undefined, "no email binding: links go to the log");
   assert.deepEqual(c.vars, {});
+  assert.equal(hosted.vars.HEATMAPSEO_HOSTED, "true", "the hosted app is marked, so its plans fail closed");
 
   const written = parseJsonc(formatSelfhostConfig(selfhostConfig(hosted, { name: "my-seo", accountId: "acc", database, url: "https://my-seo.acme.workers.dev" })));
   const values = JSON.stringify(written);
@@ -49,6 +50,14 @@ test("a self-host's own domain, sender and earlier settings are kept", () => {
   assert.deepEqual(again.routes, c.routes);
   assert.deepEqual(again.send_email, c.send_email);
   assert.deepEqual(again.vars, { BETTER_AUTH_URL: "https://seo.agency.com", EMAIL_FROM: "SEO <seo@agency.com>", EMAIL_BRAND: "Agency" });
+});
+
+test("a self-host config never says it is the hosted app, even when the marker was added by hand", () => {
+  const first = selfhostConfig(hosted, { name: "my-seo", database, url: "https://my-seo.acme.workers.dev" });
+  assert.ok(!("HEATMAPSEO_HOSTED" in first.vars));
+  const again = selfhostConfig(hosted, { name: "my-seo", database, previous: { ...first, vars: { ...first.vars, HEATMAPSEO_HOSTED: "true" } } });
+  assert.ok(!("HEATMAPSEO_HOSTED" in again.vars));
+  assert.ok(!formatSelfhostConfig(again).includes("HEATMAPSEO_HOSTED"));
 });
 
 test("the self-host config refuses bad input and anything in wrangler.jsonc it can't make its own", () => {

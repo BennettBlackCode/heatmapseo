@@ -37,6 +37,9 @@
 	"workers_dev": true,
 	"routes": [{ "pattern": "app.heatmapseo.com", "custom_domain": true }],
 	"vars": {
+		// The hosted app: plans always apply here, even if the Stripe settings go missing (lib/server/billing-env.ts
+		// plansOn). The self-host script never copies it, and without it an install with no Stripe has no plans.
+		"HEATMAPSEO_HOSTED": "true",
 		"BETTER_AUTH_URL": "https://app.heatmapseo.com",
 		"EMAIL_FROM": "HeatmapSEO <hello@heatmapseo.com>",
 		"SCHEDULER_SUBREQUESTS": "1000",

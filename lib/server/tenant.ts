@@ -13,7 +13,7 @@
  *
  * No Next.js imports: the Worker entry, the scheduler and the tests load this.
  */
-import { billingOn } from "./billing-env";
+import { plansOn } from "./billing-env";
 import type { D1 } from "./d1";
 import { allowance, rulesFor, scanRefusal, toPlan, type Allowance, type Plan } from "./entitlements";
 import { usableSecret } from "./secrets";
@@ -40,14 +40,14 @@ export const unitsMonth = (now = Date.now()) => new Date(now).toISOString().slic
 
 const newId = () => crypto.randomUUID().replace(/-/g, "");
 
-/** A workspace. Its plan is the stored one, or selfhost on an install without billing, which has no plans. */
+/** A workspace. Its plan is the stored one, or selfhost on a self-host, which has no plans (plansOn). */
 export async function loadOrg(db: D1, id: string, now = Date.now()): Promise<OrgRow | null> {
   const row = await db
     .prepare("SELECT id, name, slug, plan, scans_used, units_month, units_used FROM organization WHERE id = ?1")
     .bind(id)
     .first<{ id: string; name: string; slug: string; plan: string; scans_used: number; units_month: string | null; units_used: number | null }>();
   if (!row) return null;
-  return { id: row.id, name: row.name, slug: row.slug, plan: billingOn() ? toPlan(row.plan) : "selfhost", scansUsed: row.scans_used ?? 0, monthUsed: row.units_month === unitsMonth(now) ? (row.units_used ?? 0) : 0 };
+  return { id: row.id, name: row.name, slug: row.slug, plan: plansOn() ? toPlan(row.plan) : "selfhost", scansUsed: row.scans_used ?? 0, monthUsed: row.units_month === unitsMonth(now) ? (row.units_used ?? 0) : 0 };
 }
 
 export async function orgPlan(db: D1, id: string): Promise<Plan> {

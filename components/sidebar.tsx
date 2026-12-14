@@ -112,7 +112,7 @@ function Account() {
           {name}
         </b>
         <small className="block truncate text-caption text-fg-subtle" title={ws.name}>
-          {ws.billing ? `${ws.name} · ${rulesFor(ws.plan).name}` : ws.name}
+          {ws.plan === "selfhost" ? ws.name : `${ws.name} · ${rulesFor(ws.plan).name}`}
         </small>
       </div>
       <ThemeToggle />

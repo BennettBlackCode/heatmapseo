@@ -208,7 +208,7 @@ export function workspaceView(ws: Workspace) {
     seats: Number.isFinite(rules.seats) ? rules.seats : null,
     user: ws.user,
     admin: isAdminEmail(ws.user.email),
-    /** Stripe is set up on this install. Without it (a self-host) there are no plans: every workspace has everything, and nothing about plans or billing is shown. */
+    /** Stripe is set up on this install, so checkout works. Whether plans apply at all is the plan: "selfhost" means none (plansOn). */
     billing: billingReady(billingEnv()),
     /** Custom portal domains are set up on this install (Cloudflare for SaaS). */
     portalDomains: saasReady(saasEnv()),

@@ -5,8 +5,8 @@ import { useState } from "react";
 import { authClient, authError } from "@/lib/auth/client";
 import { authButton, authInput, authLink, AuthShell, Divider, Field, FormNote, GoogleButton, safeNext } from "./auth-ui";
 
-/** `billing`: the hosted app, whose new accounts start on the Free plan. A self-host has no plans. */
-export function SignUpForm({ google, next, email: invited, billing = true }: { google: boolean; next?: string; email?: string; billing?: boolean }) {
+/** `plans`: the hosted app, whose new accounts start on the Free plan. A self-host has no plans. */
+export function SignUpForm({ google, next, email: invited, plans = true }: { google: boolean; next?: string; email?: string; plans?: boolean }) {
   const to = safeNext(next);
   const [name, setName] = useState("");
   const [email, setEmail] = useState(invited ?? "");
@@ -28,7 +28,7 @@ export function SignUpForm({ google, next, email: invited, billing = true }: { g
   return (
     <AuthShell
       title="Create your account"
-      lead={invited ? "Make an account to join your team." : billing ? "3 free scans to start. No card needed." : "Make an account to start tracking Google Maps rankings."}
+      lead={invited ? "Make an account to join your team." : plans ? "3 free scans to start. No card needed." : "Make an account to start tracking Google Maps rankings."}
       foot={
         <>
           Have an account?{" "}

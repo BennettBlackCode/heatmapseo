@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { authOptions } from "../lib/server/auth";
 import { allowance, can, effectiveCap, instantAllowed, maxGridFor, PLANS, rulesFor, scanRefusal, scanUnits, scheduleRefusal, seatRefusal, toPlan } from "../lib/server/entitlements";
 import { domainOwner, hasDomainAddon, liveDomain } from "../lib/server/portal-domains";
+import { runScheduler } from "../lib/server/scheduler";
 import { claimScan, ensureWorkspace, loadOrg } from "../lib/server/tenant";
 import { memoryDb } from "./d1.mjs";
 
@@ -20,7 +21,10 @@ const billing = (on: boolean) => {
   }
 };
 billing(false);
-afterEach(() => billing(false));
+afterEach(() => {
+  billing(false);
+  delete process.env.HEATMAPSEO_HOSTED;
+});
 
 const SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef";
 const NOW = new Date("2026-12-14T12:00:00Z");
@@ -129,4 +133,61 @@ test("a self-host's custom portal domain needs Cloudflare for SaaS, not the paid
 test("selfhost is never a plan to set or store", () => {
   assert.ok(!PLANS.includes("selfhost"));
   assert.equal(toPlan("selfhost"), "free", "a stored or posted 'selfhost' reads as Free");
+});
+
+test("the hosted app keeps its plans if its Stripe settings go missing, and logs an error", async () => {
+  process.env.HEATMAPSEO_HOSTED = "true";
+  const errors: string[] = [];
+  const quiet = console.error;
+  console.error = (...a: unknown[]) => void errors.push(a.join(" "));
+  try {
+    const { db, org, invite } = await newUser();
+    const plan = (await loadOrg(db, org))!.plan;
+    assert.equal(plan, "free", "fails closed: the stored plan, never selfhost");
+    assert.equal(can(plan, "reviews"), false);
+    assert.equal(maxGridFor(plan, true), 9);
+    for (let i = 0; i < 3; i++) assert.ok("key" in (await claimScan(db, org, plan, { platform: KEY, demo: false }, 1, 9)));
+    assert.ok("refusal" in (await claimScan(db, org, plan, { platform: KEY, demo: false }, 1, 9)));
+    await assert.rejects(invite("a@agency.com"), /Team members are on the Pro plan/);
+    assert.equal(await hasDomainAddon(db, org), false);
+  } finally {
+    console.error = quiet;
+  }
+  assert.ok(errors.some((e) => /HEATMAPSEO_HOSTED is set but STRIPE_SECRET_KEY or STRIPE_PRICE_PRO is missing/.test(e)), errors.join("\n"));
+
+  // Only "true" marks the hosted app.
+  process.env.HEATMAPSEO_HOSTED = "false";
+  const { db, org } = await newUser();
+  assert.equal((await loadOrg(db, org))!.plan, "selfhost");
+});
+
+test("the cron reads it too: a Free workspace's repeating scan is paused on the hosted app and runs on a self-host", async () => {
+  const BUSINESS = { id: "biz-1", name: "Radiant Plumbing", address: "Austin, TX", lat: 30.27, lng: -97.74 };
+  const GRID = { shape: "square", size: 21, spacing: 1, unit: "mi", center: { lat: 30.27, lng: -97.74 }, disabled: [] };
+  const at = Date.UTC(2026, 11, 14, 12);
+  const freeWithRepeat = async () => {
+    const db = memoryDb();
+    await db.prepare("UPDATE organization SET plan = 'free' WHERE id = 'legacy'").run();
+    await db
+      .prepare("INSERT INTO schedules (id, org_id, business_key, keyword, business, grid, depth, zoom, rule, tz, next_run_at, created_at, updated_at) VALUES ('r1', 'legacy', ?1, 'plumber', ?2, ?3, 20, 14, ?4, 'UTC', ?5, ?6, ?6)")
+      .bind(BUSINESS.id, JSON.stringify(BUSINESS), JSON.stringify(GRID), JSON.stringify({ every: 1, unit: "week", start: "2026-12-01", time: "09:00" }), Math.floor(at / 1000) - 60, new Date(at).toISOString())
+      .run();
+    return db;
+  };
+
+  const self = await runScheduler({ DB: await freeWithRepeat() }, at);
+  assert.equal(self.started.length, 1, "a self-host runs it: 21×21, repeating, on demo data");
+
+  process.env.HEATMAPSEO_HOSTED = "true";
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const db = await freeWithRepeat();
+    const hostedApp = await runScheduler({ DB: db }, at);
+    assert.equal(hostedApp.started.length, 0);
+    assert.match(hostedApp.errors.join(" "), /paused, the workspace's plan has no repeating scans/);
+    assert.equal((await db.prepare("SELECT active FROM schedules WHERE id = 'r1'").first<{ active: number }>())?.active, 0);
+  } finally {
+    console.error = quiet;
+  }
 });

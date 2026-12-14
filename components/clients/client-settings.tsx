@@ -317,7 +317,7 @@ function ScheduleCard({ p, schedules }: { p: ClientPortfolio; schedules: ScanSch
       <p className="mt-3.5 text-caption leading-[1.45] font-medium text-fg-muted">
         {perMonth ? (
           <>
-            About <b className="font-semibold text-fg">{perMonth}</b> scan{perMonth === 1 ? "" : "s"} a month for this client. {ws?.billing === false ? "Each one runs on your DataForSEO key." : "Each one counts toward your plan, or runs on your own DataForSEO key."}
+            About <b className="font-semibold text-fg">{perMonth}</b> scan{perMonth === 1 ? "" : "s"} a month for this client. {ws?.plan === "selfhost" ? "Each one runs on your DataForSEO key." : "Each one counts toward your plan, or runs on your own DataForSEO key."}
           </>
         ) : (
           "No keywords repeat, so this client uses no scans by itself."
