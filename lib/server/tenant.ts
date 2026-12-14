@@ -13,6 +13,7 @@
  *
  * No Next.js imports: the Worker entry, the scheduler and the tests load this.
  */
+import { billingOn } from "./billing-env";
 import type { D1 } from "./d1";
 import { allowance, rulesFor, scanRefusal, toPlan, type Allowance, type Plan } from "./entitlements";
 import { usableSecret } from "./secrets";
@@ -295,7 +296,7 @@ export async function claimScan(db: D1, orgId: string, plan: Plan, keys: ScanKey
   // Grids bigger than the platform's limit run only on the workspace's own key.
   if (gridSize > rulesFor(plan).maxGrid) {
     if (keys.own) return { key: "own", allowance: { kind: "none" } };
-    return { refusal: scanRefusal(plan, { gridSize, units, used: 0, now }) ?? "That grid is too big for this plan." };
+    return { refusal: scanRefusal(plan, { gridSize, units, used: 0, billing: billingOn(), now }) ?? "That grid is too big for this plan." };
   }
   if (keys.platform) {
     const a = allowance(plan, true);
@@ -305,7 +306,7 @@ export async function claimScan(db: D1, orgId: string, plan: Plan, keys: ScanKey
   if (!keys.platform) return { refusal: "This workspace has no DataForSEO key, so the scan can't run." };
   const a = allowance(plan, true);
   const org = await loadOrg(db, orgId, now);
-  return { refusal: scanRefusal(plan, { gridSize, units, used: org ? allowanceUsed(a, org) : 0, now }) ?? "No scans left this month." };
+  return { refusal: scanRefusal(plan, { gridSize, units, used: org ? allowanceUsed(a, org) : 0, billing: billingOn(), now }) ?? "No scans left this month." };
 }
 
 /** Load a workspace's saved settings and resolve its keys. */

@@ -1,3 +1,4 @@
+import { billingOn } from "@/lib/server/billing-env";
 import { json, SCAN_ID } from "@/lib/server/db";
 import { getScheduleDb, listSchedules, saveSchedule } from "@/lib/server/schedules";
 import { activePoints, GRID_SIZES } from "@/tools/geogrid/grid";
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
 
   // Changing an existing rule never counts against the limit; adding one does.
   const existing = await db.prepare("SELECT active FROM schedules WHERE org_id = ?1 AND business_key = ?2 AND keyword = ?3").bind(ws.id, business.id, keyword).first<{ active: number }>();
-  const refused = existing?.active ? (can(ws.plan, "schedules") ? null : lockedMessage("schedules")) : scheduleRefusal(ws.plan, await activeSchedules(db, ws.id));
+  const refused = existing?.active ? (can(ws.plan, "schedules") ? null : lockedMessage("schedules", billingOn())) : scheduleRefusal(ws.plan, await activeSchedules(db, ws.id), billingOn());
   if (refused) return json({ error: refused, upgrade: !can(ws.plan, "schedules") }, 403);
 
   const schedule = await saveSchedule(db, ws.id, { business: business as Business, keyword, grid, depth, zoom, rule, tz, scanId, sources: ["maps"], device: "mobile" });

@@ -1,4 +1,5 @@
 import { getSettingsDb } from "@/lib/server/app-settings";
+import { billingOn } from "@/lib/server/billing-env";
 import { json } from "@/lib/server/db";
 import { can, lockedMessage } from "@/lib/server/entitlements";
 import { assertBudget, charge, monthKey } from "@/lib/server/spend";
@@ -22,7 +23,7 @@ const finite = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v 
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "reviews")) return json({ error: lockedMessage("reviews"), upgrade: true }, 403);
+  if (!can(ws.plan, "reviews")) return json({ error: lockedMessage("reviews", billingOn()), upgrade: true }, 403);
   let b: Partial<Business>;
   try {
     b = ((await request.json()) as { business?: Partial<Business> }).business ?? {};

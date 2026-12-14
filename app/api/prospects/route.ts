@@ -1,3 +1,4 @@
+import { billingOn } from "@/lib/server/billing-env";
 import { json } from "@/lib/server/db";
 import { createProspect, listProspects, ProspectInputError } from "@/lib/server/prospects";
 import { getProspectDb, NO_PROSPECTS_DB } from "@/lib/server/prospects-db";
@@ -22,7 +23,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "prospects")) return json({ error: lockedMessage("prospects"), upgrade: true }, 403);
+  if (!can(ws.plan, "prospects")) return json({ error: lockedMessage("prospects", billingOn()), upgrade: true }, 403);
   const db = await getProspectDb();
   if (!db) return json({ error: NO_PROSPECTS_DB }, 501);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

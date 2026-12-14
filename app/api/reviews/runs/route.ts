@@ -1,3 +1,4 @@
+import { billingOn } from "@/lib/server/billing-env";
 import { json, noStore } from "@/lib/server/db";
 import { createRun, listRuns, NO_REVIEWS_DB } from "@/lib/server/reviews";
 import { getReviewsDb } from "@/lib/server/reviews-db";
@@ -27,7 +28,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "reviews")) return json({ error: lockedMessage("reviews"), upgrade: true }, 403);
+  if (!can(ws.plan, "reviews")) return json({ error: lockedMessage("reviews", billingOn()), upgrade: true }, 403);
   const db = await getReviewsDb();
   if (!db) return json({ error: NO_REVIEWS_DB }, 501);
   let body: unknown;

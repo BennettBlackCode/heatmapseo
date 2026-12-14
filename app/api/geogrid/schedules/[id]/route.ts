@@ -1,3 +1,4 @@
+import { billingOn } from "@/lib/server/billing-env";
 import { json, SCAN_ID } from "@/lib/server/db";
 import { deleteSchedule, getScheduleDb, setScheduleActive } from "@/lib/server/schedules";
 import { can, scheduleRefusal } from "@/lib/server/entitlements";
@@ -21,7 +22,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
 
   if (body.active) {
     const current = await db.prepare("SELECT active FROM schedules WHERE id = ?1 AND org_id = ?2").bind(id, ws.id).first<{ active: number }>();
-    const refused = current && !current.active ? scheduleRefusal(ws.plan, await activeSchedules(db, ws.id)) : null;
+    const refused = current && !current.active ? scheduleRefusal(ws.plan, await activeSchedules(db, ws.id), billingOn()) : null;
     if (refused) return json({ error: refused, upgrade: !can(ws.plan, "schedules") }, 403);
   }
   const schedule = await setScheduleActive(db, ws.id, id, body.active);

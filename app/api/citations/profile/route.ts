@@ -1,3 +1,4 @@
+import { billingOn } from "@/lib/server/billing-env";
 import { getCitationDb } from "@/lib/server/citations";
 import { getSettingsDb } from "@/lib/server/app-settings";
 import { json } from "@/lib/server/db";
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "citations")) return json({ error: lockedMessage("citations"), upgrade: true }, 403);
+  if (!can(ws.plan, "citations")) return json({ error: lockedMessage("citations", billingOn()), upgrade: true }, 403);
   let body: { business?: Partial<Business> };
   try {
     body = (await request.json()) as typeof body;

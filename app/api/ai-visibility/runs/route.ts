@@ -1,4 +1,5 @@
 import { createRun, getAiDb, listRuns, NO_DB } from "@/lib/server/ai-visibility";
+import { billingOn } from "@/lib/server/billing-env";
 import { json, noStore } from "@/lib/server/db";
 import { can, lockedMessage } from "@/lib/server/entitlements";
 import { assertBudget } from "@/lib/server/spend";
@@ -30,7 +31,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
-  if (!can(ws.plan, "ai-visibility")) return json({ error: lockedMessage("ai-visibility"), upgrade: true }, 403);
+  if (!can(ws.plan, "ai-visibility")) return json({ error: lockedMessage("ai-visibility", billingOn()), upgrade: true }, 403);
   const db = await getAiDb();
   if (!db) return json({ error: NO_DB }, 501);
   let body: Partial<AiVisibilityInput> & { maxCostUsd?: number };

@@ -158,9 +158,21 @@ export const featureName = (f: Feature) => FEATURE_NAME[f];
 
 const SINGULAR: readonly Feature[] = ["gbp-audit", "branding", "own-keys", "ai-visibility"];
 
-export const lockedMessage = (f: Feature) => {
+/**
+ * Refusals name Pro's price only where checkout sells it (`billing`: Stripe is
+ * set up). A self-host has no price, so they say who sets its plans instead.
+ */
+const SET_BY_ADMIN = "Plans on this install are set by its admin.";
+const forPrice = (billing: boolean) => (billing ? ` for ${PRO_PRICE}` : "");
+const byAdmin = (billing: boolean) => (billing ? "" : ` ${SET_BY_ADMIN}`);
+
+/** What a Free workspace out of scans is told to do. */
+export const upgradeForScans = (billing: boolean) => `Upgrade to Pro${forPrice(billing)} for 300 scans a month.${byAdmin(billing)}`;
+
+export const lockedMessage = (f: Feature, billing: boolean) => {
   const one = SINGULAR.includes(f);
-  return `${FEATURE_NAME[f]} ${one ? "is" : "are"} on the Pro plan. Upgrade for ${PRO_PRICE} to unlock ${one ? "it" : "them"}.`;
+  const what = `${FEATURE_NAME[f]} ${one ? "is" : "are"} on the Pro plan.`;
+  return billing ? `${what} Upgrade for ${PRO_PRICE} to unlock ${one ? "it" : "them"}.` : `${what} ${SET_BY_ADMIN}`;
 };
 
 /** Thrown when a plan doesn't allow something. Routes answer 403 with `upgrade: true`. */
@@ -174,8 +186,8 @@ export class EntitlementError extends Error {
 }
 
 /** Throws EntitlementError when the plan lacks `feature`. */
-export function assertFeature(plan: Plan, feature: Feature) {
-  if (!can(plan, feature)) throw new EntitlementError(lockedMessage(feature));
+export function assertFeature(plan: Plan, feature: Feature, billing: boolean) {
+  if (!can(plan, feature)) throw new EntitlementError(lockedMessage(feature, billing));
 }
 
 export interface ScanAsk {
@@ -191,6 +203,8 @@ export interface ScanAsk {
   onPlatform?: boolean;
   /** The workspace has its own DataForSEO key connected (or runs on demo data): bigger grids allowed. */
   ownKey?: boolean;
+  /** Stripe is set up on this install, so a refusal may name Pro's price. */
+  billing: boolean;
   now?: number;
 }
 
@@ -201,18 +215,18 @@ export function scanRefusal(plan: Plan, ask: ScanAsk): string | null {
   const r = rulesFor(plan);
   const max = maxGridFor(plan, !!ask.ownKey);
   if (ask.gridSize > max) {
-    if (!r.ownKey) return `Free scans grids up to ${max}×${max}. Upgrade to Pro for ${PRO_PRICE} for 9×9 grids, or bigger on your own key.`;
+    if (!r.ownKey) return `Free scans grids up to ${max}×${max}. Upgrade to Pro${forPrice(ask.billing)} for 9×9 grids, or bigger on your own key.${byAdmin(ask.billing)}`;
     if (max < r.ownKeyMaxGrid) return `Grids bigger than ${max}×${max} run on your own DataForSEO key. Connect it in Settings for grids up to ${r.ownKeyMaxGrid}×${r.ownKeyMaxGrid}.`;
     return `Grids go up to ${max}×${max}.`;
   }
-  if (ask.repeats && !can(plan, "schedules")) return lockedMessage("schedules");
+  if (ask.repeats && !can(plan, "schedules")) return lockedMessage("schedules", ask.billing);
   const a = allowance(plan, ask.onPlatform ?? true);
   if (a.kind === "none" || ask.used + ask.units <= a.max) return null;
   const left = Math.max(0, a.max - ask.used);
   if (a.kind === "lifetime") {
     return left
-      ? `${plural(left, "free scan")} left, and this makes ${ask.units}. Pick fewer keywords, or upgrade to Pro for ${PRO_PRICE} for 300 scans a month.`
-      : `You've used your ${a.max} free scans. Upgrade to Pro for ${PRO_PRICE} for 300 scans a month.`;
+      ? `${plural(left, "free scan")} left, and this makes ${ask.units}. Pick fewer keywords, or upgrade to Pro${forPrice(ask.billing)} for 300 scans a month.${byAdmin(ask.billing)}`
+      : `You've used your ${a.max} free scans. ${upgradeForScans(ask.billing)}`;
   }
   const resets = `They start again on ${resetsOn(ask.now)}.`;
   const way = "Connect your own DataForSEO key in Settings for unlimited scans.";
@@ -220,17 +234,17 @@ export function scanRefusal(plan: Plan, ask: ScanAsk): string | null {
 }
 
 /** Why another repeating scan can't be added, or null. `active` is how many are on now. */
-export function scheduleRefusal(plan: Plan, active: number): string | null {
-  if (!can(plan, "schedules")) return lockedMessage("schedules");
+export function scheduleRefusal(plan: Plan, active: number, billing: boolean): string | null {
+  if (!can(plan, "schedules")) return lockedMessage("schedules", billing);
   const max = rulesFor(plan).schedules;
   return active >= max ? `That's the fair-use limit of ${max} active repeating scans. Pause or delete one first.` : null;
 }
 
 /** Why another person can't be invited or join, or null. Pending invitations hold a seat. */
-export function seatRefusal(plan: Plan, members: number, pending: number): string | null {
+export function seatRefusal(plan: Plan, members: number, pending: number, billing: boolean): string | null {
   const seats = rulesFor(plan).seats;
   if (members + pending < seats) return null;
-  if (seats <= 1) return lockedMessage("team");
+  if (seats <= 1) return lockedMessage("team", billing);
   return `All ${seats} seats are taken (pending invitations count). Remove someone or cancel an invitation first.`;
 }
 
