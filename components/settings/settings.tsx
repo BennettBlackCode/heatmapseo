@@ -108,7 +108,7 @@ export function Settings({ tab }: { tab: SettingsTab }) {
           <>
             <PlanCard />
             <AddonsCard />
-            {manager && subscribed(plan) && <InvoicesCard />}
+            {manager && subscribed(plan) && ws?.billing && <InvoicesCard />}
           </>
         ) : (
           <>
