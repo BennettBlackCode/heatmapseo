@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, selfhostConfig, WORKER_NAME, workerMissing, workersDevAddress, workersDevUrl } from "../scripts/selfhost-config.mjs";
+import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, selfhostConfig, WORKER_NAME, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "../scripts/selfhost-config.mjs";
 
 const hosted = parseJsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const database = { name: "heatmapseo", id: "11111111-2222-3333-4444-555555555555" };
@@ -64,6 +64,13 @@ test("the workers.dev address is read from wrangler's output", () => {
   assert.equal(workersDevUrl(out, "my-seo"), "https://my-seo.acme-co.workers.dev");
   assert.equal(workersDevUrl("https://other.acme.workers.dev", "my-seo"), null);
   assert.equal(workersDevUrl("no address here", "my-seo"), null);
+});
+
+test("the last words of a deploy say a new workers.dev address can 404 for a minute, and nothing for a custom domain", () => {
+  assert.match(workersDevNote("https://heatmapseo-ab12.acme-co.workers.dev"), /404 for about a minute.*wait a minute and reload\.$/);
+  assert.match(workersDevNote("https://heatmapseo-ab12.acme-co.workers.dev/"), /404/);
+  assert.equal(workersDevNote("https://seo.example.com"), "");
+  assert.equal(workersDevNote(undefined), "");
 });
 
 test("a first install gets a random name, never the hosted app's", () => {

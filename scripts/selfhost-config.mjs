@@ -131,6 +131,10 @@ export function workersDevUrl(output, name) {
  */
 export const workersDevAddress = (name, subdomain) => `https://${name}.${subdomain}.workers.dev`.toLowerCase();
 
+/** For the end of a deploy: a new workers.dev address can answer 404 for about a minute. Nothing for a custom domain. */
+export const workersDevNote = (url) =>
+  /\.workers\.dev\/?$/.test(url ?? "") ? "A new workers.dev address can answer 404 for about a minute while Cloudflare sets it up. If it does, wait a minute and reload." : "";
+
 /**
  * A Worker name for a first install that nothing in the account is likely to have already:
  * heatmapseo- and 4 letters and digits, from the random bytes given.

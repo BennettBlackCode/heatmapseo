@@ -26,7 +26,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, SELFHOST_CONFIG, selfhostConfig, workerMissing, workersDevAddress, workersDevUrl } from "./selfhost-config.mjs";
+import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, SELFHOST_CONFIG, selfhostConfig, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "./selfhost-config.mjs";
 
 const USAGE = `Deploy HeatmapSEO to your own Cloudflare account.
 
@@ -270,7 +270,7 @@ async function main() {
   const emailOn = !!(opt["email-from"] || previous?.send_email?.length);
   const admin = opt.admin || have.has("ADMIN_EMAILS");
   say(`
-Done. HeatmapSEO is live at ${url}
+Done. HeatmapSEO is live at ${url}${workersDevNote(url) && `\n${workersDevNote(url)}`}
 
 Next:
   1. Sign up at ${url}/sign-up.${
