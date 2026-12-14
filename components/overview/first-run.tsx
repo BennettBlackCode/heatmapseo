@@ -66,6 +66,8 @@ export function FirstRun() {
   const [name, setName] = useState("");
   const { hero, rows, other } = useMemo(() => samples(), []);
   const left = ws?.plan === "free" ? ws.scansLeft : null;
+  // A self-host has no checkout, so its link to /upgrade names no price.
+  const getPro = ws?.billing === false ? "See what Pro adds" : `Get Pro, ${PRO_PRICE}`;
   const city = hero.business.address.split(",")[1]?.trim();
 
   const start = (e: React.FormEvent) => {
@@ -94,7 +96,7 @@ export function FirstRun() {
               <>
                 No free scans left.{" "}
                 <Link href="/upgrade" className={`rounded-sm text-accent-strong underline underline-offset-2 ${focusRing}`}>
-                  Get Pro, {PRO_PRICE}
+                  {getPro}
                 </Link>
               </>
             ) : left ? (
@@ -158,7 +160,7 @@ export function FirstRun() {
 
       <div className="mt-9 mb-4 flex items-end justify-between gap-4 nav:mt-11">
         <h2 className="text-h2 font-medium">More tools</h2>
-        {ws?.plan === "free" && <ArrowLink href="/upgrade">Get Pro, {PRO_PRICE}</ArrowLink>}
+        {ws?.plan === "free" && <ArrowLink href="/upgrade">{getPro}</ArrowLink>}
       </div>
       <div className="grid grid-cols-2 gap-3 md:max-[1179px]:grid-cols-3 min-[1180px]:grid-cols-5">
         {TOOL_ORDER.flatMap((id) => tools.filter((t) => t.id === id)).map((t) => (
