@@ -1,7 +1,7 @@
 import { getSettingsDb } from "@/lib/server/app-settings";
 import { SCAN_ID } from "@/lib/server/db";
 import { capMessage, charge, monthKey, readBudget } from "@/lib/server/spend";
-import { estimateCost } from "@/tools/geogrid/grid";
+import { depthFor, estimateCost } from "@/tools/geogrid/grid";
 import { getProvider } from "@/tools/geogrid/providers";
 import { DEFAULT_ZOOM, POINTS_PER_REQUEST, type RankRequest } from "@/tools/geogrid/providers/provider";
 import { INSTANT_NEEDS_OWN_KEY, instantAllowed } from "@/lib/server/entitlements";
@@ -44,9 +44,10 @@ export async function POST(request: Request) {
   if (points.some((p) => !Number.isFinite(p?.lat) || !Number.isFinite(p?.lng) || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180)) {
     return Response.json({ error: "Every point needs a valid lat and lng" }, { status: 400 });
   }
-  const depth = Math.min(100, Math.max(1, Math.round(Number(body.depth) || 20)));
+  const source = body.source === "pack" ? "pack" : "maps";
+  // A 3-pack point reads the top 10 at most: one billed page, the same price as a Maps point.
+  const depth = depthFor(source, Math.min(100, Math.max(1, Math.round(Number(body.depth) || 20))));
   const zoom = Math.min(21, Math.max(3, Math.round(Number(body.zoom) || DEFAULT_ZOOM)));
-  const source = "maps"; // Google Maps only
   const device = "mobile"; // every scan reads mobile results
 
   const provider = getProvider(ws.creds);

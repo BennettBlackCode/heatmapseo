@@ -135,8 +135,9 @@ export function computeMetrics(ranks: (number | null)[], depth = 20): Metrics {
   const buckets: Metrics["buckets"] = [
     { key: "top3", label: "1–3", count: top3 },
     { key: "top10", label: "4–10", count: count(4, 10) },
-    { key: "top20", label: "11–20", count: count(11, 20) },
   ];
+  // A 3-pack scan reads only the top 10: it has nothing to put in 11–20.
+  if (depth > 10) buckets.push({ key: "top20", label: "11–20", count: count(11, 20) });
   if (depth > 20) buckets.push({ key: "deep", label: `21–${depth}`, count: count(21, Infinity) });
   buckets.push({ key: "none", label: "Not found", count: n - found.length });
   return {
@@ -221,14 +222,23 @@ export const USD_PER_SERP_QUEUED = 0.0006;
 /** Billed SERPs for one point: how many result pages `depth` spans for this source. */
 export const serpsPerPoint = (depth: number, source: ScanSource = "maps") => Math.ceil(depth / (source === "pack" ? 10 : 100));
 
+/**
+ * A 3-pack scan reads the top 10 on Google Search, whatever depth the Maps scan uses.
+ * That is one billed page, so it costs the same as a Maps point, and the top 10 is
+ * plenty to see who holds the three spots.
+ */
+export const PACK_DEPTH = 10;
+/** The depth a scan of this source reads when the run asks for `depth`. */
+export const depthFor = (source: ScanSource, depth: number) => (source === "pack" ? Math.min(depth, PACK_DEPTH) : depth);
+
 export function estimateCost(points: number, keywords: number, depth = 20, mode: "live" | "queued" = "live", source: ScanSource = "maps") {
   const requests = points * keywords;
   return { requests, usd: requests * serpsPerPoint(depth, source) * (mode === "queued" ? USD_PER_SERP_QUEUED : USD_PER_SERP) };
 }
 
-/** The same across several sources (a "Both" run makes one scan per source). */
+/** A run that asks for `depth`, across its sources: one scan per source, the 3-pack's at its own depth (`depthFor`). */
 export function estimateRun(points: number, keywords: number, depth: number, mode: "live" | "queued", sources: ScanSource[]) {
-  const parts = sources.map((s) => estimateCost(points, keywords, depth, mode, s));
+  const parts = sources.map((s) => estimateCost(points, keywords, depthFor(s, depth), mode, s));
   return { requests: parts.reduce((a, p) => a + p.requests, 0), usd: parts.reduce((a, p) => a + p.usd, 0) };
 }
 

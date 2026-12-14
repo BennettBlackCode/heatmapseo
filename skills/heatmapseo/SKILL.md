@@ -55,6 +55,8 @@ Ask for what is missing in one question. Don't ask for coordinates: `find_busine
    - Service-area business (plumber, roofer): 7×7 at 1 to 2 mi. This is the default first scan.
    - Go to 9×9 or larger only when the first scan shows the business ranking to the edge. Cost grows with the square of the size.
    - `depth` 20 unless the user cares about positions below 20.
+   - The grid centres on the business. If the user wants to rank in a town the business isn't in, pass that town's coordinates as `center`.
+   - Set `localPack: true` when the user asks about the 3-pack on Google Search rather than the Maps app. It adds a second scan per keyword of the top 10 there, at the same price as the Maps scan.
 4. **Estimate, state the cost, run.** `estimate_geogrid` → tell the user → `run_geogrid` with `maxCostUsd`.
 5. **Wait, then read.** Scans are queued. Wait about three minutes, then `get_scan`. If it says "still collecting", wait two more minutes and call again; don't poll faster than once a minute. Do other free work meanwhile (step 6's estimate).
 6. **Audit the profile** when the question is "why", not just "where": `estimate_gbp_audit` → cost → `run_gbp_audit`. Pass the top two or three competitors from `get_scan` as `competitors` (name and placeId): they are the listings this business actually has to beat, and it saves the competitor search.

@@ -2,6 +2,7 @@ import { json, SCAN_ID } from "@/lib/server/db";
 import { getScheduleDb, listSchedules, saveSchedule } from "@/lib/server/schedules";
 import { activePoints, GRID_SIZES } from "@/tools/geogrid/grid";
 import { DEFAULT_ZOOM } from "@/tools/geogrid/providers/provider";
+import { parseSources } from "@/tools/geogrid/scan";
 import { isRepeatRule, isTimeZone } from "@/tools/geogrid/schedule";
 import type { Business, GridSpec } from "@/tools/geogrid/types";
 import { can, lockedMessage, scheduleRefusal } from "@/lib/server/entitlements";
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
   const refused = existing?.active ? (can(ws.plan, "schedules") ? null : lockedMessage("schedules")) : scheduleRefusal(ws.plan, await activeSchedules(db, ws.id));
   if (refused) return json({ error: refused, upgrade: !can(ws.plan, "schedules") }, 403);
 
-  const schedule = await saveSchedule(db, ws.id, { business: business as Business, keyword, grid, depth, zoom, rule, tz, scanId, sources: ["maps"], device: "mobile" });
+  const schedule = await saveSchedule(db, ws.id, { business: business as Business, keyword, grid, depth, zoom, rule, tz, scanId, sources: parseSources(body.sources), device: "mobile" });
   if (!schedule) return json({ error: "Couldn't save the schedule" }, 500);
   return json({ schedule });
 }

@@ -25,8 +25,12 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 200);
   if (q.length < 2) return Response.json({ enabled: true, suggestions: [] });
+  // kind=area: the grid's Centre box, which takes towns, ZIP codes and addresses, biased toward the grid (`near=lat,lng`).
+  const areas = url.searchParams.get("kind") === "area";
+  const [lat, lng] = (url.searchParams.get("near") ?? "").split(",").map(Number);
+  const near = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && url.searchParams.has("near") ? { lat, lng } : visitorLocation(request);
   try {
-    return Response.json({ enabled: true, suggestions: await autocomplete(key, q, url.searchParams.get("s") ?? undefined, visitorLocation(request)) });
+    return Response.json({ enabled: true, suggestions: await autocomplete(key, q, url.searchParams.get("s") ?? undefined, near, areas) });
   } catch (e) {
     return Response.json({ enabled: true, suggestions: [], error: e instanceof Error ? e.message : "Autocomplete failed" }, { status: 502 });
   }

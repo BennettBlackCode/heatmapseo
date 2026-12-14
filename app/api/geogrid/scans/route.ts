@@ -2,11 +2,12 @@ import { getDb, noStore } from "@/lib/server/db";
 import { queuedScan } from "@/lib/server/scheduler";
 import { nudgeScheduler } from "@/lib/server/scheduler-nudge";
 import { scanBudgetRefusal } from "@/lib/server/spend";
-import { activePoints, estimateRun, GRID_SIZES } from "@/tools/geogrid/grid";
+import { activePoints, depthFor, estimateRun, GRID_SIZES } from "@/tools/geogrid/grid";
 import { getProvider } from "@/tools/geogrid/providers";
 import { DEFAULT_ZOOM, DEPTHS } from "@/tools/geogrid/providers/provider";
+import { parseSources } from "@/tools/geogrid/scan";
 import { isRepeatRule } from "@/tools/geogrid/schedule";
-import type { Business, GridSpec, Schedule, ScanSource } from "@/tools/geogrid/types";
+import type { Business, GridSpec, Schedule } from "@/tools/geogrid/types";
 import { scanRefusal, scanUnits } from "@/lib/server/entitlements";
 import { claimScan, returnAllowance, type ScanClaim } from "@/lib/server/tenant";
 import { apiWorkspace } from "@/lib/server/workspace";
@@ -36,8 +37,10 @@ const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
  * mode ($0.0006 a point instead of $0.002). Nothing depends on the page staying
  * open; results arrive a few minutes later and the scan page picks them up.
  *
- * `sources` ("maps", "pack" or both) and `device` ("desktop" / "mobile") pick which
- * Google results are read. Two sources make two scans per keyword, in one run.
+ * `sources` ("maps", "pack" or both) pick which Google results are read: the Google
+ * Maps list, the 3-pack on Google Search, or both. Two sources make two scans per
+ * keyword, in one run. A 3-pack scan reads the top 10 (`depthFor`), so it costs the
+ * same as a Maps point. Every scan reads mobile results.
  */
 export async function POST(request: Request) {
   const ws = await apiWorkspace();
@@ -62,8 +65,7 @@ export async function POST(request: Request) {
   const grid: GridSpec = { shape: g.shape, size: g.size, spacing: g.spacing, unit: g.unit, center: { lat: +g.center.lat.toFixed(6), lng: +g.center.lng.toFixed(6) }, disabled: Array.isArray(g.disabled) ? g.disabled.filter((i) => Number.isInteger(i)) : [] };
   const points = activePoints(grid).length;
   if (!points) return Response.json({ error: "Every point is switched off" }, { status: 400, headers: noStore });
-  // Google Maps only. Local Pack scans were dropped; old ones still open.
-  const sources: ScanSource[] = ["maps"];
+  const sources = parseSources(body.sources);
   // Every new scan reads mobile results: one kind of result, nothing to choose.
   const device = "mobile";
   const schedule: Schedule = body.schedule === "weekly" || body.schedule === "monthly" || isRepeatRule(body.schedule) ? body.schedule : "once";
@@ -88,7 +90,7 @@ export async function POST(request: Request) {
   const business: Business = { id: b.id, name: b.name, address: b.address ?? "", lat: b.lat, lng: b.lng, placeId: b.placeId, cid: b.cid, rating: b.rating, reviews: b.reviews, category: b.category, openNow: b.openNow };
   const now = Date.now();
   const runId = shortId();
-  const made = keywords.flatMap((keyword) => sources.map((source) => queuedScan(db, ws.id, { id: shortId(), runId, business, keyword, grid, depth, zoom: DEFAULT_ZOOM, source, device, schedule, mock, now, key: claimed?.key })));
+  const made = keywords.flatMap((keyword) => sources.map((source) => queuedScan(db, ws.id, { id: shortId(), runId, business, keyword, grid, depth: depthFor(source, depth), zoom: DEFAULT_ZOOM, source, device, schedule, mock, now, key: claimed?.key })));
   try {
     await db.batch(made.flatMap((m) => m.statements));
   } catch (e) {

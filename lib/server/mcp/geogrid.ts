@@ -7,13 +7,14 @@
  * they are sent without waiting for the cron, and the cron (or the next
  * `get_scan`) collects the answers a few minutes later.
  *
- * A scan reads Google Maps or the Local Pack (DataForSEO Local Finder), on desktop
- * or mobile; `source: "both"` makes one scan of each per keyword. get_scan ends with
+ * A scan reads the Google Maps list. With `localPack` each keyword also gets a scan of
+ * the 3-pack on Google Search (DataForSEO Local Finder, top 10), at the same price.
+ * `center` moves the grid off the business, for example onto a town it wants to win. get_scan ends with
  * the deterministic Top Priority plan from tools/geogrid/priority.ts, and sends the
  * heatmap itself as a PNG (lib/server/heatmap-png.ts) so the agent sees the map.
  */
 import { z } from "zod";
-import { activePoints, competitorStats, describeGrid, estimateCost, estimateRun, fmtUsd, GRID_SIZES, gridLabel, latticePoints, ranksOf, scanMetrics, serpsPerPoint, USD_PER_SERP_QUEUED } from "@/tools/geogrid/grid";
+import { activePoints, competitorStats, depthFor, describeGrid, estimateCost, estimateRun, fmtUsd, GRID_SIZES, gridLabel, latticePoints, ranksOf, scanMetrics, serpsPerPoint, USD_PER_SERP_QUEUED } from "@/tools/geogrid/grid";
 import { DEFAULT_ZOOM, DEPTHS } from "@/tools/geogrid/providers/provider";
 import { actionPlan, planText } from "@/tools/geogrid/priority";
 import { fromSummary, parseSources, sourceOf, SOURCE_LABEL, variantLabel, type ScanSummary } from "@/tools/geogrid/scan";
@@ -39,20 +40,26 @@ const gridShape = {
   unit: z.enum(["mi", "km"]).default("mi"),
   shape: z.enum(["square", "circle"]).default("square").describe("A circle uses the same lattice clipped to a disc, about 20% fewer points."),
   depth: z.number().int().default(20).describe(`Results read per point: ${DEPTHS.join(", ")}. A business ranked below this counts as not found. 20 is the usual choice.`),
+  center: z
+    .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+    .optional()
+    .describe("Where to put the middle of the grid. Leave it out to centre on the business. Set it to centre on a town or area the business wants customers from."),
 };
 
-/** New scans read Google Maps only. */
-const sourcesOf = (): ScanSource[] => ["maps"];
+/** Google Maps, plus the 3-pack on Google Search when asked. */
+const sourcesOf = (args: { localPack?: boolean }): ScanSource[] => (args.localPack ? ["maps", "pack"] : ["maps"]);
 
 const scanShape = {
   business: businessShape,
   keywords: z.array(z.string().min(1).max(200)).min(1).max(10).describe('What customers search, e.g. ["plumber", "emergency plumber"]. Not the business name. One scan per keyword.'),
   ...gridShape,
+  localPack: z.boolean().default(false).describe("Also scan the 3-pack on Google Search (the map box above the web results and its \"More places\" list) for each keyword. It reads the top 10 there, costs the same as the Maps scan and counts as one more scan."),
 };
 
-function gridOf(args: { business: { lat: number; lng: number }; gridSize: number; spacing: number; unit: "mi" | "km"; shape: "square" | "circle" }): GridSpec {
+function gridOf(args: { business: { lat: number; lng: number }; center?: { lat: number; lng: number }; gridSize: number; spacing: number; unit: "mi" | "km"; shape: "square" | "circle" }): GridSpec {
   if (!GRID_SIZES.includes(args.gridSize)) throw new ToolError(`gridSize must be one of ${GRID_SIZES.join(", ")}.`);
-  return { shape: args.shape, size: args.gridSize, spacing: args.spacing, unit: args.unit, center: { lat: +args.business.lat.toFixed(6), lng: +args.business.lng.toFixed(6) }, disabled: [] };
+  const center = args.center ?? args.business;
+  return { shape: args.shape, size: args.gridSize, spacing: args.spacing, unit: args.unit, center: { lat: +center.lat.toFixed(6), lng: +center.lng.toFixed(6) }, disabled: [] };
 }
 
 function depthOf(depth: number) {
@@ -196,18 +203,18 @@ async function describeScan(ctx: AgentCtx, scan: Scan, image: { shareToken: stri
 const paid = paidTools({
   id: "geogrid",
   title: "Run a geo-grid scan",
-  what: "a Google Maps rank scan across a grid of points around a business, one scan per keyword, in queued mode ($0.0006 per Maps point per keyword)",
+  what: "a Google Maps rank scan across a grid of points around a business, one scan per keyword (two with localPack: Maps and the Google Search 3-pack), in queued mode ($0.0006 per point per keyword for each)",
   returns: "Returns scan ids at once; results arrive a few minutes later, so read them with get_scan.",
   shape: scanShape,
   estimate: (args) => {
     const points = activePoints(gridOf(args)).length;
     const depth = depthOf(args.depth);
-    const sources = sourcesOf();
+    const sources = sourcesOf(args);
     const cost = estimateRun(points, args.keywords.length, depth, "queued", sources);
-    const each = sources.map((s) => `${SOURCE_LABEL[s]} $${+(USD_PER_SERP_QUEUED * serpsPerPoint(depth, s)).toFixed(4)}`).join(", ");
+    const each = sources.map((s) => `${SOURCE_LABEL[s]} $${+(USD_PER_SERP_QUEUED * serpsPerPoint(depthFor(s, depth), s)).toFixed(4)} at depth ${depthFor(s, depth)}`).join(", ");
     return {
       usd: cost.usd,
-      detail: `${points} points × ${args.keywords.length} keyword${args.keywords.length === 1 ? "" : "s"}${sources.length > 1 ? " × 2 sources" : ""} = ${cost.requests} queued searches (${each} each at depth ${depth}). A point DataForSEO fails is sent once more, so the bill can come in slightly above this.`,
+      detail: `${points} points × ${args.keywords.length} keyword${args.keywords.length === 1 ? "" : "s"}${sources.length > 1 ? " × 2 (Google Maps and the 3-pack)" : ""} = ${cost.requests} queued searches (${each}). A point DataForSEO fails is sent once more, so the bill can come in slightly above this.`,
     };
   },
   run: async (args, ctx, estimate) => {
@@ -219,14 +226,15 @@ const paid = paidTools({
     const keywords = [...new Set(args.keywords.map((k) => k.trim().toLowerCase()).filter(Boolean))];
     const device: Device = "mobile"; // every scan reads mobile results
     // Included scans on our key while they last, then the workspace's own key (the same rule as the scan page).
-    const units = scanUnits(activePoints(grid).length) * keywords.length * sourcesOf().length;
+    const sources = sourcesOf(args);
+    const units = scanUnits(activePoints(grid).length) * keywords.length * sources.length;
     let claim: ScanClaim | null = null;
     if (!ctx.demo && ctx.keys) {
       claim = await claimScan(ctx.db, ctx.org, ctx.payer.plan, ctx.keys, units, grid.size, now);
       if ("refusal" in claim) throw new ToolError(`Refused: ${claim.refusal} Nothing was run or billed.`);
     }
     const key = claim && "key" in claim ? claim : null;
-    const made = keywords.flatMap((keyword) => sourcesOf().map((source) => queuedScan(ctx.db, ctx.org, { id: shortId(), runId, business, keyword, grid, depth, zoom: DEFAULT_ZOOM, source, device, mock: ctx.demo, now, key: key?.key })));
+    const made = keywords.flatMap((keyword) => sources.map((source) => queuedScan(ctx.db, ctx.org, { id: shortId(), runId, business, keyword, grid, depth: depthFor(source, depth), zoom: DEFAULT_ZOOM, source, device, mock: ctx.demo, now, key: key?.key })));
     try {
       await ctx.db.batch(made.flatMap((s) => s.statements));
     } catch (e) {
@@ -317,7 +325,7 @@ interface ScheduleListRow {
   device: string;
 }
 
-const perRun = (grid: GridSpec, depth: number, sources: ScanSource[] = ["maps"]) => sources.reduce((sum, s) => sum + estimateCost(activePoints(grid).length, 1, depth, "queued", s).usd, 0);
+const perRun = (grid: GridSpec, depth: number, sources: ScanSource[] = ["maps"]) => sources.reduce((sum, s) => sum + estimateCost(activePoints(grid).length, 1, depthFor(s, depth), "queued", s).usd, 0);
 
 function describeSchedule(r: ScheduleListRow) {
   const rule = JSON.parse(r.rule) as RepeatRule;
@@ -343,7 +351,7 @@ const listSchedules = tool({
 const scheduleScan = tool({
   name: "schedule_scan",
   title: "Make a scan repeat",
-  description: "Commits to future spending. Makes an existing scan repeat on the server with the same business, keyword, grid, source and device, in queued mode ($0.0006 per Maps point). There is one repeat rule per business + keyword: scheduling it again replaces the rule. Tell the user the cost per run and per month first, and pass the per-run amount they agreed to as maxCostUsd.",
+  description: "Commits to future spending. Makes an existing scan repeat on the server with the same business, keyword, grid and sources (Google Maps, plus the 3-pack when the scan's run had one), in queued mode ($0.0006 per point for each source). There is one repeat rule per business + keyword: scheduling it again replaces the rule. Tell the user the cost per run and per month first, and pass the per-run amount they agreed to as maxCostUsd.",
   // Replaces the business + keyword's rule, and commits to paid scans on Google Maps from then on.
   readOnly: false,
   destructive: true,
@@ -363,7 +371,11 @@ const scheduleScan = tool({
     const row = await ctx.db.prepare("SELECT data FROM scans WHERE id = ?1 AND org_id = ?2").bind(args.scanId, ctx.org).first<{ data: string }>();
     if (!row) throw new ToolError(`There is no scan ${args.scanId}.`);
     const scan = JSON.parse(row.data) as Scan;
-    const usd = ctx.demo ? 0 : perRun(scan.grid, scan.depth, [sourceOf(scan)]);
+    // Repeat every source the scan's run read (Maps, and the 3-pack if it had one), at the run's Maps depth.
+    const { results: run } = await ctx.db.prepare("SELECT json_extract(data, '$.source') AS source, json_extract(data, '$.depth') AS depth FROM scans WHERE org_id = ?1 AND run_id = ?2 AND keyword = ?3").bind(ctx.org, scan.runId, scan.keyword).all<{ source: string | null; depth: number | null }>();
+    const sources = parseSources([sourceOf(scan), ...run.map((r) => r.source ?? "maps")]);
+    const depth = Math.max(scan.depth, ...run.map((r) => Number(r.depth) || 0));
+    const usd = ctx.demo ? 0 : perRun(scan.grid, depth, sources);
     if (usd > args.maxCostUsd + 1e-9) throw new ToolError(`Refused: each run is estimated at ${fmtUsd(usd)}, above maxCostUsd ${fmtUsd(args.maxCostUsd)}. Nothing was scheduled.`);
     const rule: RepeatRule = { every: args.every, unit: args.unit, start: args.start ?? new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), time: args.time };
     const existing = await ctx.db.prepare("SELECT active FROM schedules WHERE org_id = ?1 AND business_key = ?2 AND keyword = ?3").bind(ctx.org, scan.business.id, scan.keyword).first<{ active: number }>();
@@ -373,13 +385,13 @@ const scheduleScan = tool({
     }
     let saved;
     try {
-      saved = await saveSchedule(ctx.db, ctx.org, { business: scan.business, keyword: scan.keyword, grid: scan.grid, depth: scan.depth, zoom: scan.zoom, rule, tz: args.timezone, scanId: scan.id, sources: ["maps"], device: "mobile" });
+      saved = await saveSchedule(ctx.db, ctx.org, { business: scan.business, keyword: scan.keyword, grid: scan.grid, depth, zoom: scan.zoom, rule, tz: args.timezone, scanId: scan.id, sources, device: "mobile" });
     } catch {
       throw new ToolError("Repeating scans need migration 0002 applied to the database.");
     }
     if (!saved) throw new ToolError("The schedule couldn't be saved.");
     return [
-      `Scheduled: ${scan.business.name}, "${scan.keyword}", ${repeatLabel(rule).toLowerCase()} at ${rule.time} ${args.timezone}. Schedule id ${saved.id}.`,
+      `Scheduled: ${scan.business.name}, "${scan.keyword}" on ${sources.map((s) => SOURCE_LABEL[s]).join(" + ")}, ${repeatLabel(rule).toLowerCase()} at ${rule.time} ${args.timezone}. Schedule id ${saved.id}.`,
       `Next run ${day(saved.nextRunAt)}. ${ctx.demo ? DEMO_NOTE : `About ${fmtUsd(usd)} a run, ${fmtUsd(usd * runsPerMonth(rule))} a month.`}`,
       "Each run appears in list_scans. Pause or stop it with update_scan_schedule.",
     ].join("\n");

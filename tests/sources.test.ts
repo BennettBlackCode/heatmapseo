@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PostedPoint, QueuedPoint, RankQueue } from "../tools/geogrid/providers/dataforseo";
-import { activePoints, estimateCost, estimateRun } from "../tools/geogrid/grid";
+import { activePoints, computeMetrics, depthFor, estimateCost, estimateRun, serpsPerPoint } from "../tools/geogrid/grid";
 import { mockRank } from "../tools/geogrid/providers/mock";
 import { deviceOf, mergeResults, newScan, parseSources, sourceOf, toSummary, fromSummary } from "../tools/geogrid/scan";
 import type { ScanSource, Scan } from "../tools/geogrid/types";
@@ -36,11 +36,20 @@ function fakeQueue() {
 
 const scanOf = async (db: ReturnType<typeof memoryDb>, id: string) => JSON.parse((await db.prepare("SELECT data FROM scans WHERE id = ?1").bind(id).first<{ data: string }>())!.data) as Scan;
 
-test("Local Pack is billed per 10 results, Maps per 100; device doesn't change the price", () => {
+test("a 3-pack point reads the top 10, one billed page, so it costs the same as a Maps point", () => {
+  // Local Finder bills per 10 results and Maps per 100. Old 3-pack scans read 20, two pages.
+  assert.equal(serpsPerPoint(20, "pack"), 2);
+  assert.equal(serpsPerPoint(100, "maps"), 1);
+  assert.equal(depthFor("pack", 20), 10);
+  assert.equal(depthFor("pack", 100), 10);
+  assert.equal(depthFor("maps", 50), 50);
   assert.equal(estimateCost(10, 1, 20, "live", "maps").usd, 0.02);
+  // A scan's own cost is at the depth it read: an old 3-pack scan at 20 cost two pages a point.
   assert.equal(+estimateCost(10, 1, 20, "live", "pack").usd.toFixed(6), 0.04);
-  assert.equal(+estimateCost(10, 1, 20, "queued", "pack").usd.toFixed(6), 0.012);
-  assert.equal(+estimateRun(10, 2, 20, "queued", ["maps", "pack"]).usd.toFixed(6), 0.036);
+  // A run asks for one depth, and its 3-pack scan reads 10 of it.
+  assert.equal(+estimateRun(10, 1, 20, "live", ["pack"]).usd.toFixed(6), 0.02);
+  assert.equal(+estimateRun(10, 1, 100, "queued", ["pack"]).usd.toFixed(6), 0.006);
+  assert.equal(+estimateRun(10, 2, 20, "queued", ["maps", "pack"]).usd.toFixed(6), 0.024);
   assert.equal(estimateRun(10, 2, 20, "queued", ["maps", "pack"]).requests, 40);
 });
 
@@ -90,7 +99,7 @@ test("a Local Pack scan is posted to and collected from the Local Finder endpoin
   assert.equal(done.device, "mobile");
 });
 
-test("a repeat saved with both sources now runs Google Maps only, and keeps the device", async () => {
+test("a repeat saved with both sources makes one scan of each per run, the 3-pack reading the top 10", async () => {
   const db = memoryDb();
   await db
     .prepare("INSERT INTO schedules (id, org_id, business_key, keyword, business, grid, depth, zoom, rule, tz, next_run_at, created_at, updated_at, sources, device) VALUES ('both1', 'legacy', ?1, 'plumber', ?2, ?3, 20, 14, ?4, 'UTC', ?5, ?6, ?6, ?7, 'mobile')")
@@ -98,10 +107,13 @@ test("a repeat saved with both sources now runs Google Maps only, and keeps the 
     .run();
 
   const report = await runScheduler({ DB: db, HEATMAPSEO_PROVIDER: "mock" }, NOW);
-  assert.equal(report.started.length, 1);
-  const scan = await scanOf(db, report.started[0]);
-  assert.equal(scan.source, "maps");
-  assert.ok(scan.device === "mobile" && scan.status === "complete");
+  assert.equal(report.started.length, 2, "one scan per source");
+  const { results } = await db.prepare("SELECT data FROM scans").all<{ data: string }>();
+  const scans = results.map((r) => JSON.parse(r.data) as Scan);
+  assert.deepEqual(scans.map((s) => s.source).sort(), ["maps", "pack"]);
+  assert.equal(scans[0].runId, scans[1].runId);
+  assert.deepEqual(Object.fromEntries(scans.map((s) => [s.source, s.depth])), { maps: 20, pack: 10 });
+  assert.ok(scans.every((s) => s.device === "mobile" && s.status === "complete"));
 });
 
 test("schedules saved before migration 0007 still run, as Google Maps on mobile", async () => {
@@ -121,4 +133,9 @@ test("a scan's estimated cost follows its source", () => {
   const base = { ...newScan({ id: "c", runId: "c", business: BUSINESS, keyword: "plumber", grid: GRID, depth: 20, zoom: 14, provider: "dataforseo", source: "pack" }) };
   const merged = mergeResults(base, mockRank({ business: BUSINESS, keyword: "plumber", points: activePoints(GRID), depth: 20 }).map(({ i, places }) => ({ i, places })));
   assert.equal(+merged.cost.toFixed(6), 0.036);
+});
+
+test("a 3-pack scan's numbers have no 11–20 row, since it reads only the top 10", () => {
+  assert.deepEqual(computeMetrics([1, 5, null], 10).buckets.map((b) => b.label), ["1–3", "4–10", "Not found"]);
+  assert.deepEqual(computeMetrics([1, 15, null], 20).buckets.map((b) => b.label), ["1–3", "4–10", "11–20", "Not found"]);
 });

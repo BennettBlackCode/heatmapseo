@@ -9,7 +9,7 @@ export interface RankRequest {
   /** Google Maps zoom level the search is made at. */
   zoom: number;
   language?: string;
-  /** Google Maps (default) or the Local Pack. */
+  /** Google Maps (default) or the 3-pack on Google Search. */
   source?: ScanSource;
   /** Desktop (default) or mobile results. */
   device?: Device;

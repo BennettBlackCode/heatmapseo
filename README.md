@@ -26,7 +26,8 @@
 
 ## What it does
 
-- **Geo-grid heatmaps.** Runs the same Google Maps search from every point on a grid (up to 21×21) and maps the rank at each one.
+- **Geo-grid heatmaps.** Runs the same Google Maps search from every point on a grid (up to 21×21) and maps the rank at each one. The grid centres on the business, or on any town, ZIP code or address you type, and you can switch single points off.
+- **The Google Search 3-pack.** A scan can also check the 3-pack, the map box on Google Search, which Google ranks a little differently from the Maps app. It reads the top 10 there for the same price as a Maps point.
 - **Compare.** Put two dates or a competitor side by side, or swipe between them.
 - **Repeating scans.** Weekly, monthly or custom schedules, with a monthly spend cap.
 - **More local SEO tools.** GBP audit against competitors, citation checker, review tracking, AI visibility and prospect reports.

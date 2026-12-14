@@ -8,11 +8,11 @@ import type { Scan } from "@/tools/geogrid/types";
 
 const TIP = {
   maps: "Ranks in the Google Maps list.",
-  pack: "Ranks in Google Search's local pack and its “More places” list. It leans more on prominence than Google Maps does.",
+  pack: "Ranks in the 3-pack on Google Search and its “More places” list, top 10. Google weighs how well known a business is a little more here than in the Maps app.",
 };
 
 /**
- * Which Google results a scan read. Only old Local Pack scans need saying: a plain
+ * Which Google results a scan read. Only a 3-pack scan needs saying: a plain
  * Google Maps scan shows nothing. When the same run also scanned the other source,
  * it is a two-way switch between them.
  */

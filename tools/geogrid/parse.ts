@@ -54,3 +54,10 @@ export function parseBusinessInput(raw: string): ParsedInput {
   }
   return { kind: "text", name: text };
 }
+
+/** A point to centre a grid on, from pasted coordinates or a Google Maps link that carries one. Null for anything else. */
+export function parsePoint(raw: string): LatLng | null {
+  const p = parseBusinessInput(raw);
+  if (p.lat === undefined || p.lng === undefined || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) return null;
+  return { lat: p.lat, lng: p.lng };
+}

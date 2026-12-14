@@ -41,8 +41,8 @@
  * are posted without waiting for the next tick (lib/server/mcp/geogrid.ts).
  *
  * ── Sources ──
- * A scan reads Google Maps or the Local Pack (DataForSEO Local Finder), on desktop
- * or mobile. Both live in the scan's JSON. The two sources are separate DataForSEO
+ * A scan reads Google Maps or the 3-pack on Google Search (DataForSEO Local Finder,
+ * top 10 only), on desktop or mobile. Both live in the scan's JSON. The two sources are separate DataForSEO
  * endpoints, so points are posted per source and tasks_ready is asked per source.
  * A schedule may name both: each run then makes one scan per source, in one run.
  *
@@ -58,10 +58,10 @@
  * pass its monthly cap is not posted: its scan is closed with every point
  * marked failed for that reason (lib/server/spend.ts).
  */
-import { activePoints, estimateCost } from "../../tools/geogrid/grid";
+import { activePoints, depthFor, estimateCost } from "../../tools/geogrid/grid";
 import { createDataForSeoQueue, MAX_TASKS_PER_POST, type QueuedResult, type RankQueue } from "../../tools/geogrid/providers/dataforseo";
 import { mockRank } from "../../tools/geogrid/providers/mock";
-import { failedResults, finishScan, mergeResults, newScan, scanOrder, sourceOf } from "../../tools/geogrid/scan";
+import { failedResults, finishScan, mergeResults, newScan, parseSources, scanOrder, sourceOf } from "../../tools/geogrid/scan";
 import { nextRunAfter } from "../../tools/geogrid/schedule";
 import type { Business, Device, GridSpec, PointRanking, RepeatRule, Scan, ScanSource, Schedule } from "../../tools/geogrid/types";
 import { scanUpsert, type D1, type D1Statement } from "./d1";
@@ -295,12 +295,12 @@ export async function runScheduler(env: SchedulerEnv, now = Date.now(), testQueu
         const committed = org.committed;
         const rule = JSON.parse(row.rule) as RepeatRule;
         const grid = JSON.parse(row.grid) as GridSpec;
-        // Google Maps only: a schedule saved with the Local Pack now runs Maps alone.
-        const sources: ScanSource[] = ["maps"];
+        // One scan per source the rule was saved with: Google Maps, the 3-pack, or both.
+        const sources: ScanSource[] = parseSources(row.sources ? JSON.parse(row.sources) : "maps");
         const device: Device = "mobile"; // every scan reads mobile results
         // The run goes on the plan's included scans (our key) while they last, then the workspace's own key.
         // No scans left, or over the monthly cap: the run is skipped, and says so in the scans it would have made.
-        const need = mock ? 0 : sources.reduce((sum, source) => sum + estimateCost(activePoints(grid).length, 1, row.depth, "queued", source).usd, 0);
+        const need = mock ? 0 : sources.reduce((sum, source) => sum + estimateCost(activePoints(grid).length, 1, depthFor(source, row.depth), "queued", source).usd, 0);
         const units = scanUnits(activePoints(grid).length) * sources.length;
         let refuse: string | null = null;
         let claimed: { key: ScanKey; allowance: Allowance } | null = null;
@@ -322,7 +322,7 @@ export async function runScheduler(env: SchedulerEnv, now = Date.now(), testQueu
         else if (claimed?.key !== "platform" || !org.keys.own) org.committed += need;
         // One scan per source, started together as one run.
         const runId = shortId();
-        const made = sources.map((source, n) => queuedScan(db!, row.org_id, { id: n ? shortId() : runId, runId, business: JSON.parse(row.business) as Business, keyword: row.keyword, grid, depth: row.depth, zoom: row.zoom, source, device, schedule: { ...rule, tz: row.tz }, mock, now, refuse: refuse ?? undefined, key: claimed?.key }));
+        const made = sources.map((source, n) => queuedScan(db!, row.org_id, { id: n ? shortId() : runId, runId, business: JSON.parse(row.business) as Business, keyword: row.keyword, grid, depth: depthFor(source, row.depth), zoom: row.zoom, source, device, schedule: { ...rule, tz: row.tz }, mock, now, refuse: refuse ?? undefined, key: claimed?.key }));
         const id = made[0].scan.id;
         for (const m of made) if (m.scan.status !== "running") report.finished.push(m.scan.id);
         const statements = made.flatMap((m) => m.statements);

@@ -34,7 +34,8 @@ export function compareWarnings(a: Scan, b: Scan): string[] {
     const gap = Math.min(Math.abs(ha - hb), 24 - Math.abs(ha - hb));
     if (gap >= 3) out.push(`The scans ran at different times of day (${fmtTime(a.createdAt)} and ${fmtTime(b.createdAt)}). Ranks shift through the day.`);
   }
-  if (sourceOf(a) !== sourceOf(b)) out.push(`One scan reads ${SOURCE_LABEL[sourceOf(a)]} and the other ${SOURCE_LABEL[sourceOf(b)]}, which rank listings differently.`);
+  const named = (s: Scan) => (sourceOf(s) === "pack" ? "the 3-pack on Google Search" : SOURCE_LABEL.maps);
+  if (sourceOf(a) !== sourceOf(b)) out.push(`One scan reads ${named(a)} and the other reads ${named(b)}. Google ranks the two a little differently.`);
   if (a.depth !== b.depth) out.push(`Depth differs (${a.depth} vs ${b.depth} results), which changes what counts as "not found".`);
   if (a.provider !== b.provider) out.push("One scan is demo data and the other is real.");
   return out;

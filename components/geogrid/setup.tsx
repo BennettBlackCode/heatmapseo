@@ -4,16 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Crosshair, Minus, Play, Plus, Star, Storefront, X } from "@phosphor-icons/react";
-import { DemoBadge, focusRing, SegmentedControl } from "@/components/ui/controls";
+import { DemoBadge, focusRing, SegmentedControl, Switch } from "@/components/ui/controls";
 import { InfoTip, Tooltip } from "@/components/ui/tooltip";
 import { useConfig, useMediaQuery, useScans } from "@/lib/geogrid/hooks";
 import { startRun } from "@/lib/geogrid/runner";
-import { distanceKm, estimateRun, fmtNum, fmtUsd, GRID_SIZES, gridLabel, KM_PER_MI, latticePoints, USD_PER_SERP, USD_PER_SERP_QUEUED } from "@/tools/geogrid/grid";
+import { rememberedSetup, runSettings, type SetupGrid } from "@/lib/geogrid/setup-defaults";
+import { distanceKm, estimateRun, fmtNum, fmtUsd, GRID_SIZES, gridLabel, KM_PER_MI, latticePoints, PACK_DEPTH, USD_PER_SERP, USD_PER_SERP_QUEUED } from "@/tools/geogrid/grid";
 import { suggestKeywords } from "@/tools/geogrid/providers/mock";
 import { DEPTHS } from "@/tools/geogrid/providers/provider";
 import type { PinDatum } from "@/tools/geogrid/scale";
 import { defaultRule, ruleOf, runsPerMonth } from "@/tools/geogrid/schedule";
 import type { Business, GridSpec, RepeatRule, Scan, ScanSource } from "@/tools/geogrid/types";
+import { CenterSearch } from "./center-search";
 import { GridMap } from "./grid-map";
 import { RepeatPicker } from "./repeat-picker";
 import { btnPrimary } from "./scan-view";
@@ -34,11 +36,12 @@ const stepBtn = `grid size-8 shrink-0 place-items-center rounded-full border bor
 interface Initial {
   business: Business | null;
   keywords: string[];
-  grid: Omit<GridSpec, "center"> & { center: GridSpec["center"] | null };
+  grid: SetupGrid;
   depth: number;
   repeat: RepeatRule | null;
+  /** Also scan the 3-pack on Google Search. */
+  pack: boolean;
 }
-
 
 /** Re-using an old scan's rule: keep how often, but never start in the past. */
 function freshRule(r: RepeatRule | null): RepeatRule | null {
@@ -47,17 +50,16 @@ function freshRule(r: RepeatRule | null): RepeatRule | null {
   return r.start < d.start ? { ...r, start: d.start } : r;
 }
 
-const BLANK: Initial = { business: null, keywords: [], grid: { shape: "square", size: 9, spacing: 1, unit: "mi", center: null, disabled: [] }, depth: 20, repeat: null };
+const BLANK: Initial = { business: null, keywords: [], grid: { shape: "square", size: 9, spacing: 1, unit: "mi", center: null, disabled: [] }, depth: 20, repeat: null, pack: false };
 
-function initialFrom(scan?: Scan): Initial {
-  if (scan) return { business: scan.business, keywords: [scan.keyword], grid: { ...scan.grid }, depth: scan.depth, repeat: freshRule(ruleOf(scan.schedule, scan.createdAt)) };
+function initialFrom(scan: Scan | undefined, scans: Scan[]): Initial {
+  if (scan) return { business: scan.business, keywords: [scan.keyword], grid: { ...scan.grid }, ...runSettings(scan, scans), repeat: freshRule(ruleOf(scan.schedule, scan.createdAt)) };
   return BLANK;
 }
 
 /** A client's "New scan": its business, on the grid its newest scan used (keywords are left to pick). */
 function initialForBusiness(business: Business, scans: Scan[]): Initial {
-  const last = scans.find((s) => s.business.id === business.id);
-  return last ? { ...BLANK, business, grid: { ...last.grid, center: null, disabled: [] }, depth: last.depth } : { ...BLANK, business };
+  return { ...BLANK, business, ...rememberedSetup(business, scans) };
 }
 
 /**
@@ -69,7 +71,7 @@ export function Setup({ from, business, query }: { from?: string; business?: str
   const { scans, loaded } = useScans();
   const client = useClientBusiness(business);
   if ((from && !loaded) || (business && (client === undefined || !loaded))) return <MapSkeleton panel="side" />;
-  return <SetupForm initial={client ? initialForBusiness(client, scans) : initialFrom(from ? scans.find((s) => s.id === from) : undefined)} recent={scannedBusinesses(scans)} query={query} />;
+  return <SetupForm initial={client ? initialForBusiness(client, scans) : initialFrom(from ? scans.find((s) => s.id === from) : undefined, scans)} recent={scannedBusinesses(scans)} query={query} remember={(b) => rememberedSetup(b, scans)} />;
 }
 
 /** Businesses scanned before, newest first: listed in the picker under the clients. */
@@ -79,7 +81,7 @@ function scannedBusinesses(scans: Scan[]): Business[] {
   return [...seen.values()];
 }
 
-function SetupForm({ initial, recent, query }: { initial: Initial; recent: Business[]; query?: string }) {
+function SetupForm({ initial, recent, query, remember }: { initial: Initial; recent: Business[]; query?: string; remember: (b: Business) => ReturnType<typeof rememberedSetup> }) {
   const router = useRouter();
   const config = useConfig();
   const provider = config?.provider ?? null;
@@ -94,7 +96,12 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
   const [grid, setGrid] = useState(() => (initial.grid.size > (ws?.maxGrid ?? Infinity) ? { ...initial.grid, size: ws!.maxGrid, disabled: [] } : initial.grid));
   const [depth, setDepth] = useState(initial.depth);
   const [speed, setSpeed] = useState<"queued" | "live">("queued");
-  const sources: ScanSource[] = ["maps"];
+  const [pack, setPack] = useState(initial.pack);
+  const sources: ScanSource[] = pack ? ["maps", "pack"] : ["maps"];
+  /** Where the Centre box last put the grid, to name the place while the grid is still there. */
+  const [centredOn, setCentredOn] = useState<{ label: string; full: string; lat: number; lng: number } | null>(null);
+  /** Bumped when the grid jumps somewhere new, so the map frames it again. */
+  const [fitNonce, setFitNonce] = useState(0);
   const [chosenRepeat, setRepeat] = useState<RepeatRule | null>(initial.repeat);
   const repeat = canRepeat ? chosenRepeat : null;
   const [starting, setStarting] = useState(false);
@@ -125,6 +132,18 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
   const suggestions = business ? suggestKeywords(business).filter((k) => !keywords.includes(k)).slice(0, 4) : [];
 
   const patch = (g: Partial<typeof grid>) => setGrid((cur) => ({ ...cur, ...g }));
+  /** A business scanned before starts on its last grid, with the same centre, points switched off and 3-pack choice. */
+  const pickBusiness = (b: Business) => {
+    setBusiness(b);
+    setCentredOn(null);
+    const last = remember(b);
+    if (last) {
+      setGrid(last.grid.size > (ws?.maxGrid ?? Infinity) ? { ...last.grid, size: ws!.maxGrid, disabled: [] } : last.grid);
+      setDepth(last.depth);
+      setPack(last.pack);
+    } else patch({ center: null, disabled: [] });
+    setTimeout(() => kwInput.current?.focus(), 50);
+  };
   /** Changing the lattice makes old "switched off" indexes meaningless. */
   const reshape = (g: Partial<typeof grid>) => setGrid((cur) => ({ ...cur, ...g, disabled: [] }));
   const addKeywords = (raw: string) => {
@@ -142,7 +161,7 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
   const noFreeScans = ws?.scansLeft === 0 && provider === "dataforseo";
   // On a plan's included scans (our key) the run is counted in scans, not dollars.
   const month = provider === "dataforseo" ? (ws?.month ?? null) : null;
-  const units = scanUnits(count) * Math.max(1, keywords.length);
+  const units = scanUnits(count) * Math.max(1, keywords.length) * sources.length;
   const monthLeft = month ? Math.max(0, month.included - month.used) : null;
 
   // Standard scans use the included scans while they last, then the workspace's own key.
@@ -222,12 +241,12 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
                     )}
                   </div>
                 </div>
-                <button type="button" onClick={() => { setBusiness(null); patch({ center: null, disabled: [] }); }} className={`shrink-0 rounded-full px-2.5 py-1 text-caption font-medium text-fg-muted hover:bg-hover hover:text-fg ${focusRing}`}>
+                <button type="button" onClick={() => { setBusiness(null); setCentredOn(null); patch({ center: null, disabled: [] }); }} className={`shrink-0 rounded-full px-2.5 py-1 text-caption font-medium text-fg-muted hover:bg-hover hover:text-fg ${focusRing}`}>
                   Change
                 </button>
               </div>
             ) : (
-              <BusinessPicker demo={demo} recent={recent} initialQuery={query} onPick={(b) => { setBusiness(b); patch({ center: null, disabled: [] }); setTimeout(() => kwInput.current?.focus(), 50); }} />
+              <BusinessPicker demo={demo} recent={recent} initialQuery={query} onPick={pickBusiness} />
             )}
           </div>
 
@@ -288,7 +307,7 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
             <div className="mb-2.5 flex items-center justify-between">
               <h2 className={`${label} flex items-center gap-0.5`}>
                 Grid
-                <InfoTip label="the grid">The scan checks the ranking from every point. A circle reaches as far as a square with about 20% fewer points. On the map, click a point to skip it and drag the centre pin to move the grid.</InfoTip>
+                <InfoTip label="the grid">The scan checks the ranking from every point. A circle reaches as far as a square with about 20% fewer points. On the map, click a point to skip it and drag the centre pin to move the grid. To centre it on a town, type the town in Centre.</InfoTip>
               </h2>
               <SegmentedControl size="sm" label="Grid shape" value={grid.shape} onChange={(shape) => reshape({ shape })} options={[{ value: "square", label: "Square" }, { value: "circle", label: "Circle" }]} />
             </div>
@@ -337,6 +356,21 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
                   options={[{ value: "mi", label: "mi" }, { value: "km", label: "km" }]}
                 />
               </div>
+              {business && spec && (
+                <div className="mt-3 flex items-start gap-3">
+                  <span className="w-[58px] shrink-0 pt-[7px] text-caption font-medium">Centre</span>
+                  <CenterSearch
+                    className="min-w-0 flex-1"
+                    near={spec.center}
+                    places={!!config?.autocomplete}
+                    onPick={({ center, label, full }) => {
+                      patch({ center });
+                      setCentredOn({ label, full, ...center });
+                      setFitNonce((n) => n + 1);
+                    }}
+                  />
+                </div>
+              )}
             </div>
 
             <p className="mt-2.5 text-small font-medium">
@@ -375,10 +409,16 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
                 )}
                 {moved > 0.03 && spec && (
                   <p className="flex items-center justify-between gap-2">
-                    <span>
-                      Moved <span className="font-mono">{fmtNum(grid.unit === "mi" ? moved / KM_PER_MI : moved, 2)} {grid.unit}</span>
-                    </span>
-                    <button type="button" onClick={() => patch({ center: null })} className={`inline-flex items-center gap-1 rounded font-medium text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg ${focusRing}`}>
+                    {centredOn && grid.center?.lat === centredOn.lat && grid.center?.lng === centredOn.lng ? (
+                      <span className="min-w-0 truncate" title={centredOn.full}>
+                        On <span className="font-medium">{centredOn.label}</span>, <span className="font-mono">{fmtNum(grid.unit === "mi" ? moved / KM_PER_MI : moved, 2)} {grid.unit}</span> from the business
+                      </span>
+                    ) : (
+                      <span>
+                        Moved <span className="font-mono">{fmtNum(grid.unit === "mi" ? moved / KM_PER_MI : moved, 2)} {grid.unit}</span>
+                      </span>
+                    )}
+                    <button type="button" onClick={() => { patch({ center: null }); setCentredOn(null); }} className={`inline-flex shrink-0 items-center gap-1 rounded whitespace-nowrap font-medium text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg ${focusRing}`}>
                       <Crosshair weight="bold" className="size-3" /> Re-centre
                     </button>
                   </p>
@@ -395,6 +435,15 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
                 <InfoTip label="results per point">How far down Google&apos;s list each point looks for the business. Anything past this counts as not found. Deeper scans cost more.</InfoTip>
               </div>
               <SegmentedControl size="sm" label="Results per point" value={String(depth)} onChange={(v) => setDepth(+v)} options={DEPTHS.map((d) => ({ value: String(d), label: String(d) }))} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-0.5 text-small font-medium">
+                Also check the 3-pack
+                <InfoTip label="the 3-pack" width={296}>
+                  The 3-pack is the map box on Google Search, above the regular results. Google ranks it a little differently from the Maps app, so a business can show up in one and not the other. This adds a second scan of the top {PACK_DEPTH} there for each keyword, so the run costs twice as much.
+                </InfoTip>
+              </div>
+              <Switch checked={pack} onChange={setPack} label="Also check the Google Search 3-pack" />
             </div>
             {canRepeat && config?.storage === "d1" && instantOk && (
               <div className="flex items-center justify-between gap-3">
@@ -421,7 +470,7 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
               </span>
               <span className="text-small font-medium whitespace-nowrap text-fg-muted">of {monthLeft} left</span>
               <InfoTip label="included scans">
-                Runs on your plan&apos;s included scans, counted as 9×9 grids: a {grid.size}×{grid.size} grid counts as {scanUnits(count)}.{keywords.length > 1 ? ` × ${keywords.length} keywords.` : ""} {repeat ? "Each repeat counts again. " : ""}They reset on {month.resets}.
+                Runs on your plan&apos;s included scans, counted as 9×9 grids: a {grid.size}×{grid.size} grid counts as {scanUnits(count)}.{keywords.length > 1 ? ` × ${keywords.length} keywords.` : ""}{pack ? " The 3-pack doubles it." : ""} {repeat ? "Each repeat counts again. " : ""}They reset on {month.resets}.
               </InfoTip>
             </div>
             ) : (
@@ -431,7 +480,7 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
               {month && ws?.ownKey && <span className="text-small font-medium whitespace-nowrap text-fg-muted">on your key</span>}
               <InfoTip label="cost">
                 {month && ws?.ownKey ? (mode === "live" ? "Instant scans run on your own DataForSEO key. " : `More than the ${monthLeft} included scans left this month, so this runs on your own DataForSEO key. `) : ""}
-                {count} points × {Math.max(1, keywords.length)} keyword{keywords.length > 1 ? "s" : ""} = {cost.requests.toLocaleString("en-US")} DataForSEO requests. An estimate; the real charge is recorded after the scan.
+                {count} points × {Math.max(1, keywords.length)} keyword{keywords.length > 1 ? "s" : ""}{pack ? " × 2 (Google Maps and the 3-pack)" : ""} = {cost.requests.toLocaleString("en-US")} DataForSEO requests. An estimate; the real charge is recorded after the scan.
                 {` At $${mode === "queued" ? USD_PER_SERP_QUEUED : USD_PER_SERP} a request.`}
                 {repeat && ` Repeats run on the server at $${USD_PER_SERP_QUEUED}: about ${runsPerMonth(repeat).toFixed(1).replace(/\.0$/, "")} a month.`}
               </InfoTip>
@@ -460,7 +509,7 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
           onPinClick={(i) => setGrid((cur) => ({ ...cur, disabled: cur.disabled.includes(i) ? cur.disabled.filter((x) => x !== i) : [...cur.disabled, i] }))}
           onCenterDrag={business ? (center) => patch({ center }) : undefined}
           hideCenter={!business}
-          fitKey={`${business?.id ?? "none"}|${grid.shape}|${grid.size}|${grid.spacing}|${grid.unit}|${grid.center === null}`}
+          fitKey={`${business?.id ?? "none"}|${grid.shape}|${grid.size}|${grid.spacing}|${grid.unit}|${grid.center === null}|${fitNonce}`}
           padding={desktop ? { top: 70, right: 70, bottom: 70, left: 70 } : { top: 34, right: 34, bottom: 34, left: 34 }}
           zoomOut={0.6}
         />

@@ -266,3 +266,24 @@ test("server.json, the MCP Registry listing, matches the server and the repo", a
     assert.ok(path && existsSync(new URL(`../${path}`, import.meta.url)), `${icon.src} is a file in this repo`);
   }
 });
+
+test("run_geogrid can centre the grid off the business and add a 3-pack scan per keyword, and schedule_scan repeats both", async () => {
+  const db = memoryDb();
+  const business = { id: "biz-1", name: "Radiant Plumbing", lat: 30.27, lng: -97.74 };
+  const args = { business, keywords: ["plumber", "drain cleaning"], gridSize: 3, spacing: 1, depth: 50, localPack: true, center: { lat: 30.5083, lng: -97.6789 } };
+  const ran = (await call<{ content: { text: string }[]; isError?: boolean }>("tools/call", { name: "run_geogrid", arguments: { ...args, maxCostUsd: 1 } }, db));
+  assert.ok(!ran.isError, ran.content[0].text);
+  const { results } = await db.prepare("SELECT data FROM scans").all<{ data: string }>();
+  const scans = results.map((r) => JSON.parse(r.data) as { id: string; keyword: string; source?: string; depth: number; grid: { center: { lat: number; lng: number } } });
+  assert.equal(scans.length, 4, "two keywords × Maps and the 3-pack");
+  assert.deepEqual(scans.map((s) => `${s.keyword}|${s.source}|${s.depth}`).sort(), ["drain cleaning|maps|50", "drain cleaning|pack|10", "plumber|maps|50", "plumber|pack|10"]);
+  assert.ok(scans.every((s) => s.grid.center.lat === 30.5083 && s.grid.center.lng === -97.6789), "centred where asked, not on the business");
+
+  const pack = scans.find((s) => s.keyword === "plumber" && s.source === "pack")!;
+  const scheduled = (await call<{ content: { text: string }[]; isError?: boolean }>("tools/call", { name: "schedule_scan", arguments: { scanId: pack.id, maxCostUsd: 1 } }, db));
+  assert.ok(!scheduled.isError, scheduled.content[0].text);
+  assert.match(scheduled.content[0].text, /on Google Maps \+ 3-pack/);
+  const rule = (await db.prepare("SELECT sources, depth FROM schedules").first<{ sources: string; depth: number }>())!;
+  assert.deepEqual(JSON.parse(rule.sources), ["maps", "pack"]);
+  assert.equal(rule.depth, 50, "the run's Maps depth, not the 3-pack's 10");
+});

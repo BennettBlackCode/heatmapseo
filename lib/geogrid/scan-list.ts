@@ -84,7 +84,7 @@ export interface FilterDef {
 export const FILTERS: Record<Exclude<FilterKey, "grid">, FilterDef> = {
   change: { label: "Change", any: "Any change", opts: [["improved", "Improved"], ["dropped", "Dropped"], ["same", "No change"], ["first", "First scan"]] },
   date: { label: "Date", any: "All time", single: true, opts: [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]] },
-  source: { label: "Source", opts: [["maps", "Google Maps"], ["pack", "Local Pack"]] },
+  source: { label: "Source", opts: [["maps", "Google Maps"], ["pack", "3-pack"]] },
   repeat: { label: "Repeat", opts: [["yes", "Repeating"], ["no", "One-off"]] },
   status: { label: "Status", opts: [["complete", "Done"], ["running", "Running"], ["partial", "Incomplete"]] },
 };

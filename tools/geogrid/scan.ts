@@ -3,7 +3,7 @@ import type { Business, Device, GridSpec, Place, PointRanking, ProviderId, Scan,
 
 export const SOURCES: ScanSource[] = ["maps", "pack"];
 export const DEVICES: Device[] = ["desktop", "mobile"];
-export const SOURCE_LABEL: Record<ScanSource, string> = { maps: "Google Maps", pack: "Local Pack" };
+export const SOURCE_LABEL: Record<ScanSource, string> = { maps: "Google Maps", pack: "3-pack" };
 export const DEVICE_LABEL: Record<Device, string> = { desktop: "Desktop", mobile: "Mobile" };
 
 /** A scan's source and device. Scans from before they existed read Google Maps on desktop. */

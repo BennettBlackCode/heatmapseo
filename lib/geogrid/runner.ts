@@ -10,6 +10,7 @@
  * build the scan with the same pieces from tools/geogrid/scan.ts: newScan,
  * scanOrder, mergeResults and finishScan.
  */
+import { depthFor } from "@/tools/geogrid/grid";
 import { DEFAULT_ZOOM, POINTS_PER_REQUEST } from "@/tools/geogrid/providers/provider";
 import { failedResults, finishScan, mergeResults, newScan, scanOrder, withoutFailed } from "@/tools/geogrid/scan";
 import { localTimeZone } from "@/tools/geogrid/schedule";
@@ -43,7 +44,7 @@ export interface RunOptions {
   schedule: Schedule;
   /** "queued": the server runs it at the lower price, page open or not. "live": this browser runs it now. */
   mode?: "live" | "queued";
-  /** Google Maps, the Local Pack, or both (one scan of each per keyword). Default Maps. */
+  /** Google Maps, the 3-pack on Google Search, or both (one scan of each per keyword). Default Maps. */
   sources?: ScanSource[];
   device?: Device;
 }
@@ -77,7 +78,7 @@ export async function startRun(opts: RunOptions): Promise<Scan[]> {
     return json.scans;
   }
   const scans = opts.keywords.flatMap((keyword) =>
-    sources.map((source) => newScan({ id: shortId(), runId, business: opts.business, keyword, grid: opts.grid, depth: opts.depth, zoom: DEFAULT_ZOOM, provider: opts.provider, source, device, schedule: rule ?? opts.schedule, createdAt })),
+    sources.map((source) => newScan({ id: shortId(), runId, business: opts.business, keyword, grid: opts.grid, depth: depthFor(source, opts.depth), zoom: DEFAULT_ZOOM, provider: opts.provider, source, device, schedule: rule ?? opts.schedule, createdAt })),
   );
   // Stored before anything is paid for: the server counts a new scan against the plan's allowance here, and may refuse it.
   for (const s of scans) await scanStore.create(s);
