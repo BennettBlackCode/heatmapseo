@@ -13,7 +13,7 @@ import type { Client } from "@/lib/clients/types";
 import { PortalInputError, SECTIONS } from "@/lib/clients/portal";
 import { addClientWithPortal, changePortal, clientPortal, portalLinks, type PortalView } from "../client-api";
 import { ClientInputError, getClient, listClients, updateClient } from "../clients";
-import { DomainInputError, getDomain, hasDomainAddon, removeDomain, setDomain, type PortalDomain } from "../portal-domains";
+import { DomainInputError, getDomain, hasDomainAddon, removeDomain, saasReady, setDomain, type PortalDomain } from "../portal-domains";
 import { saasEnv } from "../saas-env";
 import type { D1 } from "../db";
 import { line, tool, ToolError, type AgentCtx, type McpTool } from "./tool";
@@ -220,8 +220,18 @@ const updatePortalTool = tool({
   },
 });
 
-const domainText = (addon: boolean, d: PortalDomain | null) => {
-  if (!addon && !d) return "No custom domain. It comes with the White-label portal add-on ($20/mo), which the workspace's owner adds in Settings → Billing. Until then client links are on app.heatmapseo.com.";
+/** The app's own host, where client links live without a custom domain (app.heatmapseo.com on the hosted app). */
+const hostOf = (origin: string) => {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return "the app's own domain";
+  }
+};
+
+const domainText = (addon: boolean, d: PortalDomain | null, origin: string, ready = true) => {
+  if (!addon && !d && !ready) return `No custom domain. Custom portal domains aren't set up on this server, so client links are on ${hostOf(origin)}.`;
+  if (!addon && !d) return `No custom domain. It comes with the White-label portal add-on ($20/mo), which the workspace's owner adds in Settings → Billing. Until then client links are on ${hostOf(origin)}.`;
   if (!d) return "The add-on is on, but no domain is set. Use set_portal_domain with a subdomain the agency owns, like reports.theiragency.com.";
   const out = [`Domain: ${d.hostname} (${d.status})`, d.status === "active" ? `Client links are ${d.base}/<link>.` : d.detail ?? ""];
   if (d.status !== "active") out.push(`DNS record to add at the agency's DNS host: ${d.dns.type} ${d.dns.name} → ${d.dns.target}`);
@@ -238,7 +248,7 @@ const getDomainTool = tool({
   handler: async (_args, ctx) => {
     const env = saasEnv();
     const [addon, d] = await Promise.all([hasDomainAddon(ctx.db, ctx.org), getDomain(ctx.db, env, ctx.org)]);
-    return domainText(addon, d);
+    return domainText(addon, d, ctx.origin, saasReady(env));
   },
 });
 
@@ -253,7 +263,7 @@ const setDomainTool = tool({
     const env = saasEnv();
     try {
       const d = await setDomain(ctx.db, env, ctx.org, args.hostname);
-      return domainText(await hasDomainAddon(ctx.db, ctx.org), d);
+      return domainText(await hasDomainAddon(ctx.db, ctx.org), d, ctx.origin, saasReady(env));
     } catch (e) {
       if (e instanceof DomainInputError) throw new ToolError(e.message);
       throw e;
@@ -264,12 +274,12 @@ const setDomainTool = tool({
 const removeDomainTool = tool({
   name: "remove_portal_domain",
   title: "Remove the portal domain",
-  description: "Free. Removes the agency's portal domain. Client links go back to app.heatmapseo.com, so links already sent on the old domain stop working. Only do this when the user asks.",
+  description: "Free. Removes the agency's portal domain. Client links go back to the app's own domain, so links already sent on the old domain stop working. Only do this when the user asks.",
   shape: {},
   readOnly: false,
   handler: async (_args, ctx) => {
     await removeDomain(ctx.db, saasEnv(), ctx.org);
-    return "Removed. Client portal links are on app.heatmapseo.com again.";
+    return `Removed. Client portal links are on ${hostOf(ctx.origin)} again.`;
   },
 });
 

@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const ws = await apiWorkspace(MANAGERS);
   if (ws instanceof Response) return ws;
   const env = billingEnv();
-  if (!billingReady(env)) return json({ error: "Checkout isn't open yet." }, 503);
+  if (!billingReady(env)) return json({ error: "Billing isn't set up on this install. An admin can set the plan in Admin." }, 503);
   const billing = await orgBilling(ws.db, ws.id);
   if (!billing) return json({ error: "Workspace not found" }, 404);
   if (billing.plan === "lifetime") return json({ error: "This workspace is on Lifetime. Everything is already unlocked." }, 409);

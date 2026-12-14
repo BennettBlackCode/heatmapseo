@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PRO_PRICE, subscribed, type Plan } from "@/lib/server/entitlements";
 import { BillingButton } from "./checkout";
 
@@ -19,7 +20,11 @@ const HEAD: Record<Plan, [string, string]> = {
   lifetime: ["You're on Lifetime", "Everything is unlocked for this workspace, for good."],
 };
 
-export function UpgradeOffer({ plan, manager }: { plan: Plan; manager: boolean }) {
+/**
+ * `billing`: Stripe is set up. Without it (a self-host) there is no checkout, so the offer says who
+ * sets plans instead: an admin (ADMIN_EMAILS) at /admin, or whoever runs the install with scripts/set-plan.sh.
+ */
+export function UpgradeOffer({ plan, manager, billing = true, admin = false }: { plan: Plan; manager: boolean; billing?: boolean; admin?: boolean }) {
   const [title, sub] = HEAD[plan];
   return (
     <div className="mx-auto max-w-[820px]">
@@ -50,7 +55,26 @@ export function UpgradeOffer({ plan, manager }: { plan: Plan; manager: boolean }
       </div>
       <p className="mt-3 text-small font-medium text-fg-subtle">Included scans are 9×9 grids and reset on the 1st of each month. Unused scans don&apos;t roll over. Scans on your own key are billed by DataForSEO, about $0.05 for a 9×9.</p>
 
-      {plan !== "lifetime" && (
+      {plan !== "lifetime" && !billing && (
+        <div className="mt-6 rounded-card border border-border bg-surface p-5">
+          <p className="text-body font-medium">Billing isn&apos;t set up on this install, so plans are set by hand.</p>
+          {admin ? (
+            <p className="mt-2 text-small font-medium text-fg-muted">
+              You&apos;re an admin, so you can change any workspace&apos;s plan in{" "}
+              <Link href="/admin" className="font-semibold text-accent-strong hover:underline">
+                Admin
+              </Link>
+              .
+            </p>
+          ) : (
+            <p className="mt-2 text-small font-medium text-fg-muted">
+              Whoever runs it can change the plan in Admin, once their email is in <code className="font-code">ADMIN_EMAILS</code>, or with <code className="font-code">scripts/set-plan.sh</code>.
+            </p>
+          )}
+        </div>
+      )}
+
+      {plan !== "lifetime" && billing && (
         <div className="mt-6 flex flex-wrap items-center gap-3">
           {manager ? (
             <BillingButton portal={subscribed(plan)} className="btn-primary inline-flex h-11 items-center justify-center rounded-xl px-6 text-body font-semibold">

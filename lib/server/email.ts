@@ -13,9 +13,10 @@
  * `{ messageId }`. Empty fields are stripped first.
  *
  * Without the binding (or under `next dev`, where it isn't wired up) mail is
- * logged instead, so sign-up still works locally: the subject and recipient
- * always, and the link itself outside production (or with EMAIL_LOG_LINKS=1),
- * so it can be opened from the console.
+ * logged instead, so sign-up still works: the subject, the recipient and the
+ * link, which can be opened from the console (`wrangler tail` on a deployed
+ * Worker). With a binding that can't send yet, the link is logged only outside
+ * production or with EMAIL_LOG_LINKS=1.
  *
  * No Next.js imports.
  */
@@ -75,7 +76,7 @@ const NOT_SET_UP = new Set(["E_SENDER_DOMAIN_NOT_AVAILABLE", "E_SENDER_DOMAIN_NO
 export function emailSender(env: EmailEnv): EmailSender {
   const from = env.EMAIL_FROM?.trim() || DEFAULT_FROM;
   const showLinks = env.EMAIL_LOG_LINKS === "1" || (env.NODE_ENV ?? process.env.NODE_ENV) !== "production";
-  const log = (email: Email, why: string) => console.log(`[email] (${why}, not sent) to=${email.to} subject="${email.subject}"${showLinks && email.link ? `\n[email] link: ${email.link}` : ""}`);
+  const log = (email: Email, why: string, link = showLinks) => console.log(`[email] (${why}, not sent) to=${email.to} subject="${email.subject}"${link && email.link ? `\n[email] link: ${email.link}` : ""}`);
   if (isBinding(env.EMAIL)) {
     const binding = env.EMAIL;
     return {
@@ -94,7 +95,9 @@ export function emailSender(env: EmailEnv): EmailSender {
       },
     };
   }
-  return { kind: "console", send: async (email) => log(email, "no EMAIL binding") };
+  // No binding at all (a self-host without email): the log is the only place the link can go, or nobody could
+  // confirm their address. Only people with access to the Worker's logs can read it.
+  return { kind: "console", send: async (email) => log(email, "no EMAIL binding", true) };
 }
 
 /* ───────────── Brand ───────────── */

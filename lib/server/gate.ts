@@ -96,6 +96,21 @@ const notFoundPage = () =>
   });
 
 /**
+ * The app's own hosts, when portal domains are switched on: Cloudflare for SaaS is set up
+ * (CF_SAAS_ZONE_ID) and the app's address is known (BETTER_AUTH_URL). Otherwise null, and every
+ * host serves the whole app, so an install without portal domains (a self-host on its own domain)
+ * never turns into a portal-only site.
+ */
+export function portalAppHosts(env: { BETTER_AUTH_URL?: unknown; CF_SAAS_ZONE_ID?: unknown }): string[] | null {
+  if (typeof env.CF_SAAS_ZONE_ID !== "string" || !env.CF_SAAS_ZONE_ID.trim() || typeof env.BETTER_AUTH_URL !== "string") return null;
+  try {
+    return [new URL(env.BETTER_AUTH_URL.trim()).hostname.toLowerCase()];
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A request on an agency's white-label portal domain (any host that isn't the app's):
  * only client portals are served there. `/<link>` and `/share/<link>` become the share
  * page, `/api/share/<link>` and Next's own files pass, and everything else is a 404.

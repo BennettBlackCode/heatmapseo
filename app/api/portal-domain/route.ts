@@ -49,7 +49,7 @@ export async function PUT(request: Request) {
   }
 }
 
-/** Remove the domain. Client links go back to app.heatmapseo.com/share/… */
+/** Remove the domain. Client links go back to the app's own domain (/share/…). */
 export async function DELETE(request: Request) {
   const ws = await who(request, true);
   if (ws instanceof Response) return ws;

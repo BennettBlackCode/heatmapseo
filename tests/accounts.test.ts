@@ -253,6 +253,25 @@ test("email falls back to the console, and templates escape what they're given",
   assert.ok(!inv.html.includes("<script>"));
 });
 
+test("without an EMAIL binding the link is logged in production too, so a self-host can confirm its first account", async () => {
+  const lines: string[] = [];
+  const quiet = console.log;
+  console.log = (...args: unknown[]) => void lines.push(args.join(" "));
+  try {
+    await emailSender({ NODE_ENV: "production" }).send(verifyEmail("a@x.com", "https://seo.example.com/api/auth/verify-email?token=abc"));
+    assert.match(lines.join("\n"), /link: https:\/\/seo\.example\.com\/api\/auth\/verify-email\?token=abc/);
+
+    // A binding that can't send yet (the hosted app's case) still keeps links out of production logs.
+    lines.length = 0;
+    const notReady = { send: async () => Promise.reject(Object.assign(new Error("not ready"), { code: "E_SENDER_DOMAIN_NOT_AVAILABLE" })) };
+    await emailSender({ NODE_ENV: "production", EMAIL: notReady }).send(verifyEmail("a@x.com", "https://app.example.com/v?token=abc"));
+    assert.doesNotMatch(lines.join("\n"), /link:/);
+    assert.match(lines.join("\n"), /not sent/);
+  } finally {
+    console.log = quiet;
+  }
+});
+
 /* ───────────── Better Auth, end to end on SQLite ───────────── */
 
 test("sign-up, workspace and the seat cap through Better Auth", async () => {

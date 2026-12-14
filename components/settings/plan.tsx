@@ -54,7 +54,7 @@ export function PlanCard() {
               Upgrade to Pro, {PRO_PRICE}
             </Link>
           )}
-          {subscribed(ws.plan) && manager && (
+          {subscribed(ws.plan) && manager && ws.billing && (
             <BillingButton portal className={btnPrimary}>
               Manage billing
             </BillingButton>

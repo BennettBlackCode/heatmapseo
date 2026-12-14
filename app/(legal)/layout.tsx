@@ -1,7 +1,18 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { billingReady } from "@/lib/server/billing";
+import { billingEnv } from "@/lib/server/billing-env";
 
-/** Plain public pages (privacy, terms): readable without an account or the site password. */
+// Decided per request from the Worker's settings, never at build time.
+export const dynamic = "force-dynamic";
+
+/**
+ * Plain public pages (privacy, terms): readable without an account or the site password.
+ * They are the hosted app's policies (Bold Slate LLC, app.heatmapseo.com), so they only exist where billing
+ * is set up, as on the hosted app. A self-host answers 404 here instead of publishing someone else's terms.
+ */
 export default function LegalLayout({ children }: LayoutProps<"/">) {
+  if (!billingReady(billingEnv())) notFound();
   return (
     <div className="min-h-screen bg-[var(--surface)] text-[var(--fg)]">
       <div className="mx-auto max-w-[680px] px-5 py-14 md:py-20">

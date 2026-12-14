@@ -19,6 +19,10 @@ import type { Auth, AuthEnv } from "./auth";
 import { getDb, json, type D1 } from "./db";
 import { allowance, can, EntitlementError, lockedMessage, maxGridFor, resetsOn, rulesFor, type Plan } from "./entitlements";
 import { verifyApiKey } from "./api-keys";
+import { billingReady } from "./billing";
+import { billingEnv } from "./billing-env";
+import { saasReady } from "./portal-domains";
+import { saasEnv } from "./saas-env";
 import { bearerKey } from "./gate";
 import { SpendCapError } from "./spend";
 import type { Stored } from "./settings";
@@ -203,6 +207,10 @@ export function workspaceView(ws: Workspace) {
     seats: rules.seats,
     user: ws.user,
     admin: isAdminEmail(ws.user.email),
+    /** Stripe is set up on this install. Without it (a self-host) plans are set by hand, at /admin or with scripts/set-plan.sh. */
+    billing: billingReady(billingEnv()),
+    /** Custom portal domains are set up on this install (Cloudflare for SaaS). */
+    portalDomains: saasReady(saasEnv()),
   };
 }
 

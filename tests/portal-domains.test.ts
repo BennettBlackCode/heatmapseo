@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { applySubscription } from "../lib/server/billing";
-import { PORTAL_HOST_HEADER, portalHostRequest } from "../lib/server/gate";
+import { PORTAL_HOST_HEADER, portalAppHosts, portalHostRequest } from "../lib/server/gate";
 import { cleanHostname, DomainInputError, domainOwner, getDomain, liveDomain, removeDomain, setDomain } from "../lib/server/portal-domains";
 import { memoryDb } from "./d1.mjs";
 
@@ -107,6 +107,16 @@ test("a portal domain serves client portals only", () => {
   }
   const post = portalHostRequest(new Request(`https://reports.agency.com/${TOKEN}`, { method: "POST" }), apps);
   assert.ok(post instanceof Response && post.status === 405);
+});
+
+test("portal domains are only routed when Cloudflare for SaaS is set up", () => {
+  assert.deepEqual(portalAppHosts({ BETTER_AUTH_URL: "https://app.heatmapseo.com", CF_SAAS_ZONE_ID: "zone" }), ["app.heatmapseo.com"], "the hosted app");
+  // A self-host without portal domains serves the whole app on any host it is reached on.
+  assert.equal(portalAppHosts({ BETTER_AUTH_URL: "https://seo.agency.com" }), null);
+  assert.equal(portalAppHosts({ BETTER_AUTH_URL: "https://seo.agency.com", CF_SAAS_ZONE_ID: " " }), null);
+  assert.equal(portalAppHosts({ CF_SAAS_ZONE_ID: "zone" }), null, "the app's host isn't known");
+  assert.equal(portalAppHosts({ BETTER_AUTH_URL: "not a url", CF_SAAS_ZONE_ID: "zone" }), null);
+  assert.equal(portalAppHosts({}), null);
 });
 
 test("billing: the add-on follows its subscription item", async () => {

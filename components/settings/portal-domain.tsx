@@ -15,6 +15,9 @@ import { btnDanger, btnGhost, btnPrimary, card, CardHead, CopyButton, input, Not
 
 export const ADDON_PRICE = "$20/mo";
 
+/** Where client links live without a custom domain: the app's own host (app.heatmapseo.com on the hosted app). */
+const appHost = () => (typeof window === "undefined" ? "the app" : window.location.host);
+
 interface DomainState {
   addon: boolean;
   available: boolean;
@@ -66,6 +69,8 @@ export function AddonsCard() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!ws) return null;
+  // Custom domains need Cloudflare for SaaS on the server. Without it (most self-hosts) there's nothing to sell or set.
+  if (!ws.portalDomains && !state?.addon && !state?.domain) return null;
   const manager = ws.role === "owner" || ws.role === "admin";
   const on = !!state?.addon;
   const pro = subscribed(ws.plan);
@@ -76,7 +81,7 @@ export function AddonsCard() {
     try {
       const r = await call<{ on: boolean }>("/api/billing/addon", "POST", { on: next });
       setState((s) => (s ? { ...s, addon: r.on, domain: r.on ? s.domain : null } : s));
-      setMsg({ ok: true, text: r.on ? "Added. Now connect your domain under Whitelabel." : "Cancelled. Client links are back on app.heatmapseo.com." });
+      setMsg({ ok: true, text: r.on ? "Added. Now connect your domain under Whitelabel." : `Cancelled. Client links are back on ${appHost()}.` });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "That didn't work." });
     } finally {
@@ -135,7 +140,7 @@ export function AddonsCard() {
             <>
               {asking === "cancel" ? (
                 <>
-                  <p className="text-small font-medium text-fg">Cancel it? Your domain stops working and client links go back to app.heatmapseo.com.</p>
+                  <p className="text-small font-medium text-fg">Cancel it? Your domain stops working and client links go back to {appHost()}.</p>
                   <div className="ml-auto flex gap-2">
                     <button type="button" className={btnGhost} onClick={() => setAsking(null)} disabled={busy}>
                       Keep it
@@ -194,6 +199,7 @@ export function DomainCard() {
   const [asking, setAsking] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!ws) return null;
+  if (!ws.portalDomains && !state?.addon && !state?.domain) return null;
   const manager = ws.role === "owner" || ws.role === "admin";
   const d = state?.domain ?? null;
 
@@ -204,7 +210,7 @@ export function DomainCard() {
       const next = await call<DomainState>("/api/portal-domain", method, method === "PUT" ? { hostname } : undefined);
       setState(next);
       if (kind === "save") setHost("");
-      setMsg(kind === "remove" ? { ok: true, text: "Removed. Client links are back on app.heatmapseo.com." } : next.domain?.status === "active" ? { ok: true, text: "It's live." } : null);
+      setMsg(kind === "remove" ? { ok: true, text: `Removed. Client links are back on ${appHost()}.` } : next.domain?.status === "active" ? { ok: true, text: "It's live." } : null);
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "That didn't work." });
     } finally {
