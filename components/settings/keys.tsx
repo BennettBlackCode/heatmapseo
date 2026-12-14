@@ -88,7 +88,17 @@ function KeyCard({ provider, title, tip, fields, idle, state, status, onStatus, 
         <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-3">
           {state.mask && <span className="min-w-0 truncate font-code text-small font-medium">{state.mask}</span>}
           {state.source === "platform" ? (
-            <Tooltip focusable width={240} content={can(status.plan, "own-keys") ? "HeatmapSEO's own key: your plan's included scans run on it first each month. Save your own and scans keep going on it after that, unlimited, billed to you by DataForSEO at cost." : "HeatmapSEO's own key, included with your plan. Pro can use its own key for unlimited scans."}>
+            <Tooltip
+              focusable
+              width={240}
+              content={
+                status.plan === "selfhost"
+                  ? "This install's own key, set by whoever runs it. Save your own and this workspace's scans run on it instead, billed to you by DataForSEO."
+                  : can(status.plan, "own-keys")
+                    ? "HeatmapSEO's own key: your plan's included scans run on it first each month. Save your own and scans keep going on it after that, unlimited, billed to you by DataForSEO at cost."
+                    : "HeatmapSEO's own key, included with your plan. Pro can use its own key for unlimited scans."
+              }
+            >
               <span className="inline-flex h-6 items-center rounded-full bg-chip px-2 text-caption font-medium">Included</span>
             </Tooltip>
           ) : (

@@ -21,7 +21,7 @@ import { MapSkeleton } from "@/components/ui/skeleton";
 import { BusinessPicker } from "@/components/business-picker";
 import { useClientBusiness } from "@/lib/clients/store";
 import { useWorkspace } from "@/components/account/workspace";
-import { scanUnits } from "@/lib/server/entitlements";
+import { instantAllowed, scanUnits } from "@/lib/server/entitlements";
 
 const MAX_KEYWORDS = 10;
 const SPACING_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 10];
@@ -85,7 +85,7 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
   const provider = config?.provider ?? null;
   const canRepeat = !!config?.repeat;
   const ws = useWorkspace();
-  /** Grid sizes the plan allows: Free and Pro up to 9×9, or 21×21 on Pro with its own key. */
+  /** Grid sizes the plan allows: Free and Pro up to 9×9, or 21×21 on Pro with its own key or on a self-host. */
   const sizes = useMemo(() => GRID_SIZES.filter((s) => s <= (ws?.maxGrid ?? GRID_SIZES[GRID_SIZES.length - 1])), [ws?.maxGrid]);
   const desktop = useMediaQuery("(min-width: 1024px)");
   const [business, setBusiness] = useState(initial.business);
@@ -114,8 +114,8 @@ function SetupForm({ initial, recent, query }: { initial: Initial; recent: Busin
   }, [lattice, off]);
 
   const moved = business && spec ? distanceKm(spec.center, business) : 0;
-  // Instant costs about 3× Standard, so on real data it runs only on the workspace's own key.
-  const instantOk = provider !== "dataforseo" || !!ws?.ownKey;
+  // Instant costs about 3× Standard, so on real data it runs only on the workspace's own key (or a self-host's).
+  const instantOk = provider !== "dataforseo" || (!!ws && instantAllowed(ws.plan, ws.ownKey));
   // Standard runs on the server (needs D1 with the schedule tables); otherwise this page runs it live.
   const mode = config?.queue && config?.storage === "d1" ? (instantOk ? speed : "queued") : "live";
   const cost = estimateRun(count, Math.max(1, keywords.length), depth, mode, sources);

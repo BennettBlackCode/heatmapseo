@@ -13,5 +13,5 @@ export default async function AdminPage() {
   const ws = await pageWorkspace();
   if (!isAdminEmail(ws.user.email)) notFound();
   const [workspaces, claimable] = await Promise.all([listWorkspaces(ws.db), legacyClaimable(ws.db)]);
-  return <AdminView workspaces={workspaces} claimable={claimable} current={ws.id} />;
+  return <AdminView workspaces={workspaces} claimable={claimable} current={ws.id} plans={ws.plan !== "selfhost"} />;
 }

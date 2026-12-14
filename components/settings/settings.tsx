@@ -19,18 +19,19 @@ import { Loading, PanelSkeleton } from "@/components/ui/skeleton";
 
 export type SettingsTab = "setup" | "api-keys" | "team" | "billing" | "whitelabel" | "emails";
 
-const TABS: { value: SettingsTab; label: string }[] = [
+const TABS: { value: SettingsTab; label: string; hosted?: true }[] = [
   { value: "setup", label: "Setup" },
   { value: "api-keys", label: "API keys" },
   { value: "team", label: "Team" },
-  { value: "billing", label: "Billing" },
+  { value: "billing", label: "Billing", hosted: true },
   { value: "whitelabel", label: "Whitelabel" },
   { value: "emails", label: "Emails" },
 ];
 
 /**
  * The Settings screens. Setup: the DataForSEO and Google Places keys and the spend cap.
- * API keys: HeatmapSEO keys for agents (MCP). Team. Billing: plan and invoices. Whitelabel: branding.
+ * API keys: HeatmapSEO keys for agents (MCP). Team. Billing: plan and invoices, only where billing is set up
+ * (a self-host has no plans, and /settings/billing sends it here). Whitelabel: branding.
  */
 export function Settings({ tab }: { tab: SettingsTab }) {
   const router = useRouter();
@@ -78,7 +79,7 @@ export function Settings({ tab }: { tab: SettingsTab }) {
         <h1 className="sr-only">Settings</h1>
         {status?.provider === "mock" && <DemoBadge />}
         <div className="scroll-quiet -mx-1 max-w-full overflow-x-auto px-1 max-sm:w-full">
-          <SegmentedControl label="Settings section" options={TABS} value={tab} onChange={(t) => router.push(t === "setup" ? "/settings" : `/settings/${t}`)} />
+          <SegmentedControl label="Settings section" options={ws?.billing === false ? TABS.filter((t) => !t.hosted) : TABS} value={tab} onChange={(t) => router.push(t === "setup" ? "/settings" : `/settings/${t}`)} />
         </div>
       </div>
 

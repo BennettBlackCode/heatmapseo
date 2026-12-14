@@ -66,7 +66,7 @@ export function EmailsCard() {
         </section>
       )}
 
-      <p className="px-1 text-small font-medium text-fg-subtle">Account and billing emails, like password resets and receipts, always come through.</p>
+      <p className="px-1 text-small font-medium text-fg-subtle">{prefs.hosted ? "Account and billing emails, like password resets and receipts, always come through." : "Account emails, like password resets, always come through."}</p>
       <Note ok={note?.ok}>{note?.text}</Note>
     </>
   );

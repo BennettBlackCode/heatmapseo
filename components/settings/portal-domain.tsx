@@ -199,7 +199,8 @@ export function DomainCard() {
   const [asking, setAsking] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!ws) return null;
-  if (!ws.portalDomains && !state?.addon && !state?.domain) return null;
+  // Without Cloudflare for SaaS there's nothing to set, unless a paid add-on or a domain is left over. A self-host's add-on is always on, so it alone doesn't count.
+  if (!ws.portalDomains && !(ws.billing && state?.addon) && !state?.domain) return null;
   const manager = ws.role === "owner" || ws.role === "admin";
   const d = state?.domain ?? null;
 

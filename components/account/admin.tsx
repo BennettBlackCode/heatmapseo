@@ -13,7 +13,8 @@ async function post(path: string, body: unknown) {
   if (!res.ok) throw new Error(json?.error || `That didn't work (${res.status}).`);
 }
 
-export function AdminView({ workspaces, claimable, current }: { workspaces: WorkspaceRow[]; claimable: boolean; current: string }) {
+/** `plans`: billing is set up (the hosted app). A self-host has no plans, so it lists workspaces without them. */
+export function AdminView({ workspaces, claimable, current, plans = true }: { workspaces: WorkspaceRow[]; claimable: boolean; current: string; plans?: boolean }) {
   const [rows, setRows] = useState(workspaces);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,7 +50,7 @@ export function AdminView({ workspaces, claimable, current }: { workspaces: Work
       )}
 
       <section aria-label="Workspaces" className={`${card} p-5`}>
-        <CardHead title="Workspaces" tip="Every workspace, newest first. Setting a plan here is for testing until checkout exists." />
+        <CardHead title="Workspaces" tip={plans ? "Every workspace, newest first. Setting a plan here is for testing until checkout exists." : "Every workspace, newest first."} />
         <ul className="mt-4 divide-y divide-border">
           {rows.map((w) => (
             <li key={w.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
@@ -59,29 +60,32 @@ export function AdminView({ workspaces, claimable, current }: { workspaces: Work
                   {w.id === current && " (yours)"}
                 </div>
                 <div className="truncate text-small font-medium text-fg-muted">
-                  {w.owner ?? "No owner"} · {w.members} member{w.members === 1 ? "" : "s"} · {w.scansUsed} free scan{w.scansUsed === 1 ? "" : "s"} used
+                  {w.owner ?? "No owner"} · {w.members} member{w.members === 1 ? "" : "s"}
+                  {plans && ` · ${w.scansUsed} free scan${w.scansUsed === 1 ? "" : "s"} used`}
                 </div>
               </div>
-              <SegmentedControl<Plan>
-                size="sm"
-                label={`Plan for ${w.name}`}
-                options={[
-                  { value: "free", label: "Free" },
-                  { value: "pro", label: "Pro" },
-                  { value: "lifetime", label: "Lifetime" },
-                ]}
-                value={w.plan}
-                onChange={async (plan) => {
-                  setNote(null);
-                  try {
-                    await post("/api/admin/plan", { orgId: w.id, plan });
-                    setRows((all) => all.map((r) => (r.id === w.id ? { ...r, plan } : r)));
-                    setNote({ ok: true, text: `${w.name} is now on ${rulesFor(plan).name}.` });
-                  } catch (e) {
-                    setNote({ ok: false, text: e instanceof Error ? e.message : "That didn't work." });
-                  }
-                }}
-              />
+              {plans && (
+                <SegmentedControl<Plan>
+                  size="sm"
+                  label={`Plan for ${w.name}`}
+                  options={[
+                    { value: "free", label: "Free" },
+                    { value: "pro", label: "Pro" },
+                    { value: "lifetime", label: "Lifetime" },
+                  ]}
+                  value={w.plan}
+                  onChange={async (plan) => {
+                    setNote(null);
+                    try {
+                      await post("/api/admin/plan", { orgId: w.id, plan });
+                      setRows((all) => all.map((r) => (r.id === w.id ? { ...r, plan } : r)));
+                      setNote({ ok: true, text: `${w.name} is now on ${rulesFor(plan).name}.` });
+                    } catch (e) {
+                      setNote({ ok: false, text: e instanceof Error ? e.message : "That didn't work." });
+                    }
+                  }}
+                />
+              )}
             </li>
           ))}
         </ul>

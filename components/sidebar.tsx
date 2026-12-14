@@ -112,7 +112,7 @@ function Account() {
           {name}
         </b>
         <small className="block truncate text-caption text-fg-subtle" title={ws.name}>
-          {ws.name} · {rulesFor(ws.plan).name}
+          {ws.billing ? `${ws.name} · ${rulesFor(ws.plan).name}` : ws.name}
         </small>
       </div>
       <ThemeToggle />
@@ -174,7 +174,7 @@ export function Sidebar({ open = false }: { open?: boolean }) {
       {ws?.plan === "free" && (
         <Link href="/upgrade" className={sideCard}>
           <b className="block font-semibold">{ws.scansLeft === 0 ? "No free scans left" : `${ws.scansLeft} free scan${ws.scansLeft === 1 ? "" : "s"} left`}</b>
-          <small className="mt-0.5 block text-caption font-semibold text-accent-strong">{ws.billing ? `Get Pro, ${PRO_PRICE}` : "See what Pro adds"}</small>
+          <small className="mt-0.5 block text-caption font-semibold text-accent-strong">Get Pro, {PRO_PRICE}</small>
         </Link>
       )}
       {/* Included scans on our key: this month's count. Opens Billing. */}

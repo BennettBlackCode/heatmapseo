@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SignUpForm } from "@/components/account/sign-up";
+import { billingOn } from "@/lib/server/billing-env";
 import { currentWorkspace, googleSignIn } from "@/lib/server/workspace";
 
 export const metadata: Metadata = { title: "Create your account · HeatmapSEO" };
@@ -12,5 +13,5 @@ export default async function SignUpPage(props: PageProps<"/sign-up">) {
   const q = await props.searchParams;
   const next = one(q.next);
   if (await currentWorkspace()) redirect(next?.startsWith("/") && !next.startsWith("//") ? next : "/");
-  return <SignUpForm google={googleSignIn()} next={next} email={one(q.email)} />;
+  return <SignUpForm google={googleSignIn()} next={next} email={one(q.email)} billing={billingOn()} />;
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowSquareOut, ArrowsClockwise, Check, Eye, Trash } from "@phosphor-icons/react";
+import { useWorkspace } from "@/components/account/workspace";
 import { BrandMark } from "@/components/branding/brand";
 import { MiniHeatmap } from "@/components/geogrid/rank-pin";
 import { RepeatChip } from "@/components/geogrid/repeat-chip";
@@ -274,6 +275,7 @@ function ShowsCard({ portal, p }: { portal: Portal; p: ClientPortfolio }) {
 /* ───────────── Scan schedule ───────────── */
 
 function ScheduleCard({ p, schedules }: { p: ClientPortfolio; schedules: ScanSchedule[] }) {
+  const ws = useWorkspace();
   const of = (kw: string) => schedules.find((s) => s.keyword === kw);
   const repeating = p.keywords.filter((k) => of(k.keyword)?.active).length;
   const perMonth = Math.round(p.keywords.reduce((n, k) => {
@@ -315,7 +317,7 @@ function ScheduleCard({ p, schedules }: { p: ClientPortfolio; schedules: ScanSch
       <p className="mt-3.5 text-caption leading-[1.45] font-medium text-fg-muted">
         {perMonth ? (
           <>
-            About <b className="font-semibold text-fg">{perMonth}</b> scan{perMonth === 1 ? "" : "s"} a month for this client. Each one counts toward your plan, or runs on your own DataForSEO key.
+            About <b className="font-semibold text-fg">{perMonth}</b> scan{perMonth === 1 ? "" : "s"} a month for this client. {ws?.billing === false ? "Each one runs on your DataForSEO key." : "Each one counts toward your plan, or runs on your own DataForSEO key."}
           </>
         ) : (
           "No keywords repeat, so this client uses no scans by itself."

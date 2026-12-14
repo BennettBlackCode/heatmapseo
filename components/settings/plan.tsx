@@ -15,12 +15,10 @@ export function PlanCard() {
   if (!ws) return null;
   const rules = rulesFor(ws.plan);
   const manager = ws.role === "owner" || ws.role === "admin";
-  // Without billing (a self-host) the included scans run on the install's own key, and there is no price.
-  const key = ws.billing ? "HeatmapSEO's" : "this install's";
   const tip =
     ws.plan === "free"
-      ? `Free includes 3 scans on ${key} DataForSEO key, grids up to 9×9. ${ws.billing ? `Pro is ${PRO_PRICE}:` : "Pro adds"} 300 scans a month, or unlimited on your own key.`
-      : `300 scans a month on ${key} DataForSEO key, grids up to 9×9. Connect your own key for unlimited scans and grids up to 21×21, billed by DataForSEO at cost. Every tool, white label, up to 5 team members.`;
+      ? `Free includes 3 scans on HeatmapSEO's own DataForSEO key, grids up to 9×9. Pro is ${PRO_PRICE}: 300 scans a month, or unlimited on your own key.`
+      : "300 scans a month on HeatmapSEO's DataForSEO key, grids up to 9×9. Connect your own key for unlimited scans and grids up to 21×21, billed by DataForSEO at cost. Every tool, white label, up to 5 team members.";
   const usage = ws.month ? Math.min(1, ws.month.used / Math.max(1, ws.month.included)) : 0;
   const line =
     ws.plan === "free"
@@ -53,7 +51,7 @@ export function PlanCard() {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {ws.plan === "free" && (
             <Link href="/upgrade" className={btnPrimary}>
-              {ws.billing ? `Upgrade to Pro, ${PRO_PRICE}` : "See Pro"}
+              Upgrade to Pro, {PRO_PRICE}
             </Link>
           )}
           {subscribed(ws.plan) && manager && ws.billing && (
@@ -76,14 +74,13 @@ const UNLOCK: Partial<Record<Feature, string>> = {
 
 /** A settings tab the plan doesn't include. */
 export function LockedCard({ feature }: { feature: Feature }) {
-  const billing = useWorkspace()?.billing ?? true;
   return (
     <section aria-label={featureName(feature)} className={`${card} p-5`}>
-      <CardHead title={featureName(feature)} tip={billing ? `Part of Pro: ${PRO_PRICE}.` : "Part of Pro."} right={<Pill tone="plain">Pro</Pill>} />
+      <CardHead title={featureName(feature)} tip={`Part of Pro: ${PRO_PRICE}.`} right={<Pill tone="plain">Pro</Pill>} />
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <p className="text-body font-medium">{UNLOCK[feature] ?? `Upgrade to unlock ${featureName(feature).toLowerCase()}.`}</p>
         <Link href="/upgrade" className={`${btnPrimary} ml-auto`}>
-          {billing ? `Upgrade to Pro for ${PRO_PRICE}` : "See Pro"}
+          Upgrade to Pro for {PRO_PRICE}
         </Link>
       </div>
     </section>
