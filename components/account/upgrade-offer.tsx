@@ -2,8 +2,9 @@ import Link from "next/link";
 import { PRO_PRICE, subscribed, type Plan } from "@/lib/server/entitlements";
 import { BillingButton } from "./checkout";
 
-const ROWS: [string, string, string][] = [
-  ["Scans on our DataForSEO key", "3 in total", "300 a month"],
+/** The plans side by side. Without billing (a self-host) the included scans run on the install's own key. */
+const rows = (billing: boolean): [string, string, string][] => [
+  [billing ? "Scans on our DataForSEO key" : "Scans on this install's DataForSEO key", "3 in total", "300 a month"],
   ["With your own DataForSEO key", "–", "Unlimited, at cost"],
   ["Grid size", "Up to 9×9", "Up to 21×21 on your own key"],
   ["Repeating scans", "–", "Included"],
@@ -13,6 +14,9 @@ const ROWS: [string, string, string][] = [
   ["Team members", "Just you", "Up to 5"],
   ["Agents (MCP)", "–", "Included"],
 ];
+
+/** A self-host has no price and nothing "on us", so its Free plan heading says what Pro adds instead. */
+const SELF_HOSTED_FREE: [string, string] = ["You're on the Free plan", "Pro unlocks every tool, repeating scans, white-label share links and a team of up to 5."];
 
 const HEAD: Record<Plan, [string, string]> = {
   free: [`Unlimited Google Maps rank tracking for ${PRO_PRICE}`, "300 scans on us every month, or add your own key for unlimited."],
@@ -25,7 +29,7 @@ const HEAD: Record<Plan, [string, string]> = {
  * sets plans instead: an admin (ADMIN_EMAILS) at /admin, or whoever runs the install with scripts/set-plan.sh.
  */
 export function UpgradeOffer({ plan, manager, billing = true, admin = false }: { plan: Plan; manager: boolean; billing?: boolean; admin?: boolean }) {
-  const [title, sub] = HEAD[plan];
+  const [title, sub] = plan === "free" && !billing ? SELF_HOSTED_FREE : HEAD[plan];
   return (
     <div className="mx-auto max-w-[820px]">
       <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-.03em] md:text-display">{title}</h1>
@@ -38,12 +42,12 @@ export function UpgradeOffer({ plan, manager, billing = true, admin = false }: {
               <th className="px-5 py-3.5 font-semibold" />
               <th className="px-4 py-3.5 font-semibold">Free</th>
               <th className="px-4 py-3.5 font-semibold">
-                Pro <span className="font-mono font-medium text-fg-muted">{PRO_PRICE}</span>
+                Pro {billing && <span className="font-mono font-medium text-fg-muted">{PRO_PRICE}</span>}
               </th>
             </tr>
           </thead>
           <tbody>
-            {ROWS.map(([what, free, pro]) => (
+            {rows(billing).map(([what, free, pro]) => (
               <tr key={what} className="border-b border-border last:border-0">
                 <td className="px-5 py-3 font-medium">{what}</td>
                 <td className="px-4 py-3 font-medium text-fg-muted">{free}</td>
