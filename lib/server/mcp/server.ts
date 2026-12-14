@@ -45,7 +45,11 @@ const findBusiness = tool({
     query: z.string().min(2).max(600).describe('E.g. "Radiant Plumbing Austin TX", a Maps URL, or a Place ID.'),
     near: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional().describe("Search around this point instead of the whole country."),
   },
+  // Each search is paid for again.
   readOnly: false,
+  destructive: false,
+  idempotent: false,
+  openWorld: true,
   handler: async (args, ctx) => {
     const provider = getProvider(ctx.creds);
     const usd = ctx.demo ? 0 : lookupUsd(args.query);
@@ -65,6 +69,7 @@ const getBudget = tool({
   title: "Spend and budget",
   description: "Free. What has been spent on DataForSEO this calendar month (UTC) by tool, the monthly cap and what is left under it, and the DataForSEO account balance. Check it before a large run.",
   shape: {},
+  openWorld: true,
   handler: async (_args, ctx) => {
     const [budget, summary] = await Promise.all([readBudget(ctx.db, ctx.payer), spendSummary(ctx.db, ctx.org)]);
     const out = [`Spent this month: ${fmtUsd(summary.monthUsd)}`];
@@ -102,7 +107,7 @@ const INSTRUCTIONS = [
 function register(server: McpServer, t: McpTool, ctx: AgentCtx) {
   server.registerTool(
     t.name,
-    { title: t.title, description: t.description, inputSchema: z.object(t.shape), annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: !t.readOnly } },
+    { title: t.title, description: t.description, inputSchema: z.object(t.shape), annotations: t.annotations },
     async (args) => {
       try {
         return { content: [{ type: "text" as const, text: await t.handler(args, ctx) }] };

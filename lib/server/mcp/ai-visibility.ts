@@ -106,6 +106,7 @@ const get = tool({
   title: "Read an AI visibility check",
   description: "One check's results. If it is still running this first collects what's ready (only answers already paid for), then reports.",
   shape: { id: z.string().regex(SCAN_ID).describe("The check id from run_ai_visibility or list_ai_visibility.") },
+  openWorld: true, // a run still going is collected from the provider first
   handler: async (args, ctx) => {
     const d = await db();
     const current = await loadRun(d, ctx.org, args.id);

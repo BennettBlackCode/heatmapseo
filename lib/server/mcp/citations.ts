@@ -135,6 +135,7 @@ const get = tool({
   title: "Read a citation check",
   description: "One check's results: every directory with its listing and which of name, address, phone and website are wrong (and what they show), plus other sites that mention the business. If it is still running this first moves it forward (within the estimate agreed when it started), then reports.",
   shape: { id: z.string().regex(SCAN_ID).describe("The check id from run_citations or list_citations.") },
+  openWorld: true, // a run still going is collected from the provider first
   handler: async (args, ctx) => {
     const current = await loadRun(await db(), ctx.org, args.id);
     if (!current) throw new ToolError(`No check with id ${args.id}.`);

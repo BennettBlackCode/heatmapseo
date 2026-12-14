@@ -134,6 +134,7 @@ const get = tool({
   title: "Read a review velocity run",
   description: "One run's results. If it is still running this first collects what's ready (free: the reviews are already paid for), then reports.",
   shape: { id: z.string().regex(SCAN_ID).describe("The run id from run_reviews or list_reviews.") },
+  openWorld: true, // a run still going is collected from the provider first
   handler: async (args, ctx) => {
     const current = await loadRun(await db(), ctx.org, args.id);
     if (!current) throw new ToolError(`No reviews run with id ${args.id}.`);

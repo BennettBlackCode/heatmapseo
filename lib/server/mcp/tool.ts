@@ -17,6 +17,7 @@
  * so no tool can spend without a ceiling the caller named, and an adapter only
  * has to say what a run costs and how to do it.
  */
+import type { ToolAnnotations } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { fmtUsd } from "@/tools/geogrid/grid";
 import type { Business } from "@/tools/geogrid/types";
@@ -53,15 +54,33 @@ export interface McpTool {
   title: string;
   description: string;
   shape: z.ZodRawShape;
-  /** Reads only: never spends and never changes anything. */
-  readOnly: boolean;
+  /** What the tool does to the world, as MCP clients read it (see Effects). */
+  annotations: ToolAnnotations;
   handler: (args: unknown, ctx: AgentCtx) => Promise<string>;
 }
 
 type Args<S extends z.ZodRawShape> = z.infer<z.ZodObject<S>>;
 
-export function tool<S extends z.ZodRawShape>(def: { name: string; title: string; description: string; shape: S; readOnly?: boolean; handler: (args: Args<S>, ctx: AgentCtx) => Promise<string> }): McpTool {
-  return { name: def.name, title: def.title, description: def.description, shape: def.shape, readOnly: def.readOnly ?? true, handler: (args, ctx) => def.handler(args as Args<S>, ctx) };
+/**
+ * What a tool does, so an MCP client knows which calls to confirm with the user.
+ *
+ * A read is the default. It never spends and never changes anything, though reading a run that is still
+ * in progress may collect it from the provider (work already paid for, which the cron would do anyway).
+ * A tool that writes or spends has no defaults and must say all three:
+ *
+ *   destructive   it can overwrite or remove something (a rule, a link, a domain), not only add
+ *   idempotent    calling it again with the same input changes nothing more (false for anything that spends)
+ *   openWorld     it reaches past the workspace's own data: Google and DataForSEO, AI models, Cloudflare
+ */
+type Effects = { readOnly?: true; openWorld?: boolean } | { readOnly: false; destructive: boolean; idempotent: boolean; openWorld: boolean };
+
+function annotations(title: string, e: Effects): ToolAnnotations {
+  if (e.readOnly === false) return { title, readOnlyHint: false, destructiveHint: e.destructive, idempotentHint: e.idempotent, openWorldHint: e.openWorld };
+  return { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: e.openWorld ?? false };
+}
+
+export function tool<S extends z.ZodRawShape>(def: { name: string; title: string; description: string; shape: S; handler: (args: Args<S>, ctx: AgentCtx) => Promise<string> } & Effects): McpTool {
+  return { name: def.name, title: def.title, description: def.description, shape: def.shape, annotations: annotations(def.title, def), handler: (args, ctx) => def.handler(args as Args<S>, ctx) };
 }
 
 export interface Estimate {
@@ -104,7 +123,11 @@ export function paidTools<S extends z.ZodRawShape>(def: { id: string; title: str
       title: def.title,
       description: `Costs money. Runs ${def.what}. ${def.returns} Always call estimate_${suffix} first, tell the user the cost, and pass what they agreed to as maxCostUsd. Refused when the estimate is above maxCostUsd or the monthly spend cap would be passed.`,
       shape: { ...def.shape, maxCostUsd },
+      // Every run is a new purchase from the provider: never safe to repeat. It only adds records.
       readOnly: false,
+      destructive: false,
+      idempotent: false,
+      openWorld: true,
       handler: async (args, ctx) => {
         const { maxCostUsd: ceiling, ...input } = args as Args<S> & { maxCostUsd: number };
         const e = priced(input as Args<S>, ctx);

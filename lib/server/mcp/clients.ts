@@ -142,7 +142,11 @@ const addClientTool = tool({
     label: z.string().max(60).optional().describe('A short tag, e.g. "Retainer".'),
     note: z.string().max(2000).optional().describe("A note only the agency's team sees."),
   },
+  // Adding a client again only refreshes the listing's details; its label, note and portal stay.
   readOnly: false,
+  destructive: false,
+  idempotent: true,
+  openWorld: false,
   handler: async (args, ctx) => {
     try {
       const { client, created, portal } = await clientsOrThrow(() => addClientWithPortal(ctx.db, ctx.org, args, ctx.origin));
@@ -163,7 +167,11 @@ const updateClientTool = tool({
     label: z.string().max(60).optional(),
     note: z.string().max(2000).optional(),
   },
+  // Overwrites or clears the label and note.
   readOnly: false,
+  destructive: true,
+  idempotent: true,
+  openWorld: false,
   handler: async (args, ctx) => {
     await clientOrThrow(ctx, args.id);
     try {
@@ -205,7 +213,11 @@ const updatePortalTool = tool({
     pdf: z.boolean().optional().describe("Show a Download PDF button."),
     newLink: z.boolean().optional().describe("Give the portal a new address. The old link stops working."),
   },
+  // Can turn a portal off, and newLink kills the old link and makes a new one on every call.
   readOnly: false,
+  destructive: true,
+  idempotent: false,
+  openWorld: false,
   handler: async (args, ctx) => {
     await clientOrThrow(ctx, args.id);
     const { id, ...patch } = args;
@@ -245,6 +257,7 @@ const getDomainTool = tool({
   title: "Read the portal domain",
   description: "Free. The agency's white-label portal domain (one for the whole workspace, not per client): its status (pending until DNS and SSL are ready, then active), the DNS record to add, and whether the White-label portal add-on is on. Once active, every client's portal link is on this domain.",
   shape: {},
+  openWorld: true, // a pending domain's status comes from Cloudflare
   handler: async (_args, ctx) => {
     const env = saasEnv();
     const [addon, d] = await Promise.all([hasDomainAddon(ctx.db, ctx.org), getDomain(ctx.db, env, ctx.org)]);
@@ -258,7 +271,11 @@ const setDomainTool = tool({
   description:
     "Free (needs the White-label portal add-on, $20/mo). Sets the agency's own domain for client portals, e.g. reports.theiragency.com: a subdomain they own, one per workspace. Replaces any domain set before. Tell the user to add the DNS record in the answer (a CNAME); it goes live a few minutes after that, and get_portal_domain shows when. Setting the same domain again checks it now.",
   shape: { hostname: z.string().min(4).max(253).describe("A subdomain the agency owns, like reports.theiragency.com.") },
+  // Replaces any domain set before, so links on the old one stop working. The same domain again only re-checks it.
   readOnly: false,
+  destructive: true,
+  idempotent: true,
+  openWorld: true,
   handler: async (args, ctx) => {
     const env = saasEnv();
     try {
@@ -277,6 +294,9 @@ const removeDomainTool = tool({
   description: "Free. Removes the agency's portal domain. Client links go back to the app's own domain, so links already sent on the old domain stop working. Only do this when the user asks.",
   shape: {},
   readOnly: false,
+  destructive: true,
+  idempotent: true,
+  openWorld: true,
   handler: async (_args, ctx) => {
     await removeDomain(ctx.db, saasEnv(), ctx.org);
     return `Removed. Client portal links are on ${hostOf(ctx.origin)} again.`;
