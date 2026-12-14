@@ -116,6 +116,25 @@ ${JSON.stringify(config, null, "\t")}
 `;
 }
 
+/** How far this computer's clock may be off Cloudflare's when a database's creation time is checked. */
+const CLOCK_SLACK_MS = 2 * 60_000;
+
+/**
+ * Whether `found` (from `wrangler d1 list`) is the database an earlier run of this install was creating when it
+ * stopped, so the next run may take it back. `creating` is what that run recorded as it issued `d1 create`, which it
+ * only does after finding no database with the name. The database must also have been made after that run started,
+ * and within the hour. Anything missing or unreadable means no: then it is another app's database.
+ * @param {{ account?: string, database?: string, runStartedAt?: string } | undefined} creating
+ * @param {{ name?: string, created_at?: string } | null} found
+ * @param {string} accountId
+ */
+export function reclaimable(creating, found, accountId) {
+  if (!creating || !found || creating.account !== accountId || creating.database !== found.name) return false;
+  const made = Date.parse(found.created_at ?? "");
+  const started = Date.parse(creating.runStartedAt ?? "");
+  return Number.isFinite(made) && Number.isFinite(started) && made >= started - CLOCK_SLACK_MS && made <= started + 60 * 60_000;
+}
+
 /** Terminal output without its colour codes. */
 const plain = (output) => String(output).replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
 

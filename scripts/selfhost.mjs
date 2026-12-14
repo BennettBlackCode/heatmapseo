@@ -28,7 +28,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, SELFHOST_CONFIG, SELFHOST_RUN, selfhostConfig, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "./selfhost-config.mjs";
+import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, reclaimable, SELFHOST_CONFIG, SELFHOST_RUN, selfhostConfig, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "./selfhost-config.mjs";
 
 const USAGE = `Deploy HeatmapSEO to your own Cloudflare account.
 
@@ -169,6 +169,7 @@ function account(opt, previous, saved) {
 }
 
 async function main() {
+  const runStartedAt = new Date().toISOString();
   const given = options();
   if (given.help) return say(USAGE);
   if (!existsSync(bin("wrangler")) || !existsSync(bin("opennextjs-cloudflare"))) stop("Install the dependencies first: pnpm install");
@@ -240,13 +241,15 @@ async function main() {
   };
   const found = findDb();
   // Another app's database must never become this one's: a first install makes its own. The one exception is the
-  // database this install's last run was creating when it stopped (the create can time out after Cloudflare made it).
-  const ours = saved?.creating?.account === accountId && saved?.creating?.database === dbName;
+  // database this install's last run was creating when it stopped (the create can time out after Cloudflare made it):
+  // that run issued the create for this name in this account, and the database was made after that run started.
+  const ours = reclaimable(saved?.creating, found, accountId);
   if (found && !previous && !ours) stop(`This Cloudflare account already has a D1 database named "${dbName}". A new install makes its own database, so run this again with --name <a new name>. Nothing was changed.`);
   let dbId = found?.uuid;
   if (dbId) say(`Using the existing database (${dbId}).`);
   else {
-    unfinished.creating = { account: accountId, database: dbName };
+    // Recorded only here: past the check above (no database had this name), as the create is issued.
+    unfinished.creating = { account: accountId, database: dbName, runStartedAt };
     save();
     // --no-update-config: wrangler must not add this database to wrangler.jsonc, the hosted app's config.
     const created = await tee(bin("wrangler"), ["d1", "create", dbName, "--no-update-config"], env);

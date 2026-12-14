@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, selfhostConfig, WORKER_NAME, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "../scripts/selfhost-config.mjs";
+import { createdDatabaseId, formatSelfhostConfig, freshWorkerName, parseJsonc, reclaimable, selfhostConfig, WORKER_NAME, workerMissing, workersDevAddress, workersDevNote, workersDevUrl } from "../scripts/selfhost-config.mjs";
 
 const hosted = parseJsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const database = { name: "heatmapseo", id: "11111111-2222-3333-4444-555555555555" };
@@ -104,11 +104,12 @@ test("wrangler's answers are read: a free Worker name, and a new database's id",
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 // FAKE_CF=ok: Cloudflare answers every step. FAKE_FAIL="d1 create" (or another command): that one times out, and a
-// create that times out has still made the database, as Cloudflare's can.
+// create that times out has still made the database, as Cloudflare's can. FAKE_DB=exists: another app's database,
+// made long ago, already has the name.
 const FAKE_WRANGLER = `#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
 if [ "$1 $2" = "$FAKE_FAIL" ]; then
-  if [ "$1 $2" = "d1 create" ]; then touch "$FAKE_DIR/made-db"; fi
+  if [ "$1 $2" = "d1 create" ]; then date -u +%Y-%m-%dT%H:%M:%SZ > "$FAKE_DIR/made-db"; fi
   echo "A request to the Cloudflare API failed. [code: 524]" >&2; exit 1
 fi
 case "$1 $2" in
@@ -117,9 +118,11 @@ case "$1 $2" in
     if [ "$FAKE_WORKER" = error ]; then echo "Authentication error [code: 10000]" >&2; exit 1; fi
     echo "This Worker does not exist on your account. [code: 10007]" >&2; exit 1;;
   "d1 list")
-    if [ "$FAKE_DB" = exists ] || [ -f "$FAKE_DIR/made-db" ]; then echo "[{\\"uuid\\":\\"u-1\\",\\"name\\":\\"$FAKE_NAME\\"}]"; else echo "[]"; fi; exit 0;;
+    if [ "$FAKE_DB" = exists ]; then echo "[{\\"uuid\\":\\"u-1\\",\\"name\\":\\"$FAKE_NAME\\",\\"created_at\\":\\"2025-03-01T00:00:00.000000Z\\"}]"
+    elif [ -f "$FAKE_DIR/made-db" ]; then echo "[{\\"uuid\\":\\"u-1\\",\\"name\\":\\"$FAKE_NAME\\",\\"created_at\\":\\"$(cat "$FAKE_DIR/made-db")\\"}]"
+    else echo "[]"; fi; exit 0;;
   "d1 create")
-    if [ "$FAKE_CF" = ok ]; then touch "$FAKE_DIR/made-db"; echo 'database_id = "8a1b2c3d-0000-4000-8000-123456789abc"'; exit 0; fi;;
+    if [ "$FAKE_CF" = ok ]; then date -u +%Y-%m-%dT%H:%M:%SZ > "$FAKE_DIR/made-db"; echo 'database_id = "8a1b2c3d-0000-4000-8000-123456789abc"'; exit 0; fi;;
   "d1 migrations")
     if [ "$FAKE_CF" = ok ]; then exit 0; fi;;
   "secret list")
@@ -149,7 +152,7 @@ function scratch() {
   return dir;
 }
 
-type Fake = { worker?: "exists" | "missing" | "error"; db?: "exists" | "missing"; cf?: "ok"; fail?: string };
+type Fake = { worker?: "exists" | "missing" | "error"; db?: "exists" | "missing"; cf?: "ok"; fail?: string; name?: string };
 
 /** Runs the script in `dir` (a new scratch checkout when none is given, deleted after). */
 function selfhost(args: string[], fake: Fake = {}, dir?: string) {
@@ -174,7 +177,7 @@ function selfhost(args: string[], fake: Fake = {}, dir?: string) {
         FAKE_DB: fake.db ?? "missing",
         FAKE_CF: fake.cf ?? "",
         FAKE_FAIL: fake.fail ?? "",
-        FAKE_NAME: "my-seo",
+        FAKE_NAME: fake.name ?? "my-seo",
       },
     });
     return { status: r.status, out: `${r.stdout}${r.stderr}`, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
@@ -267,5 +270,46 @@ test("every failed step says to run the same command again", () => {
     assert.equal(r.status, 1, fail);
     assert.match(r.out, /run the same command again\. It picks up where it left off, with the same options\./, fail);
     assert.doesNotMatch(r.out, /run `pnpm run selfhost` again/, fail);
+  }
+});
+
+test("only the database a stopped run issued the create for, made after that run started, is taken back", () => {
+  const creating = { account: "acc", database: "my-seo", runStartedAt: "2026-12-14T10:00:00.000Z" };
+  const db = (created_at?: string, name = "my-seo") => ({ uuid: "u-1", name, created_at });
+  assert.ok(reclaimable(creating, db("2026-12-14T10:00:20.442097Z"), "acc"));
+  assert.ok(reclaimable(creating, db("2026-12-14T09:59:30Z"), "acc"), "this computer's clock can be a little ahead");
+  assert.ok(!reclaimable(creating, db("2025-03-01T00:00:00Z"), "acc"), "made before the run started: another app's");
+  assert.ok(!reclaimable(creating, db("2026-12-14T12:00:00Z"), "acc"), "made long after: not by that create");
+  assert.ok(!reclaimable(creating, db(undefined), "acc"), "no creation time, no taking back");
+  assert.ok(!reclaimable(creating, db("2026-12-14T10:00:20Z"), "other"), "another account");
+  assert.ok(!reclaimable(creating, db("2026-12-14T10:00:20Z", "openlocal"), "acc"), "another name");
+  assert.ok(!reclaimable(undefined, db("2026-12-14T10:00:20Z"), "acc"), "no create was issued");
+  assert.ok(!reclaimable({ account: "acc", database: "my-seo" }, db("2026-12-14T10:00:20Z"), "acc"), "no start time recorded");
+});
+
+test("a first run refused on an existing database name never takes that database on a re-run", () => {
+  const dir = scratch();
+  const fake = { cf: "ok" as const, db: "exists" as const, name: "openlocal" };
+  try {
+    const first = selfhost(["--name", "openlocal", "--account", "acc"], fake, dir);
+    assert.equal(first.status, 1);
+    assert.match(first.out, /already has a D1 database named "openlocal"/);
+    assert.ok(!("creating" in JSON.parse(readFileSync(join(dir, ".selfhost-run.json"), "utf8"))), "refused before any create, so none is recorded");
+
+    const again = selfhost([], fake, dir);
+    assert.equal(again.status, 1);
+    assert.match(again.out, /carries on with its options: --name openlocal/);
+    assert.match(again.out, /already has a D1 database named "openlocal"/);
+
+    // Even a run file that says a create was issued doesn't take a database made before that run started.
+    writeFileSync(join(dir, ".selfhost-run.json"), JSON.stringify({ name: "openlocal", account: "acc", creating: { account: "acc", database: "openlocal", runStartedAt: new Date().toISOString() } }));
+    const claimed = selfhost([], fake, dir);
+    assert.equal(claimed.status, 1);
+    assert.match(claimed.out, /already has a D1 database named "openlocal"/);
+
+    for (const r of [first, again, claimed]) assert.ok(!r.calls.some((c) => /^d1 (create|migrations)/.test(c)), r.calls.join("; "));
+    assert.ok(!existsSync(join(dir, "wrangler.selfhost.jsonc")), "nothing was set up on that database");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
