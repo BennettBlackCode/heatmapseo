@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // Share pages may be framed anywhere (client portals, GoHighLevel, Looker Studio); nothing else may be framed at all.
   async headers() {
     return [
+      // The app is all behind sign-in: no page of it belongs in a search engine (see robotsTxt in lib/server/gate.ts).
+      { source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/((?!share/).*)", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "Content-Security-Policy", value: "frame-ancestors 'self'" }] },
       { source: "/share/:token", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Content-Security-Policy", value: "frame-ancestors *" }] },
     ];

@@ -15,6 +15,7 @@
  *                                        (lib/server/workspace.ts apiWorkspace).
  *   /sign-in, /sign-up, password reset,  open (after SITE_PASSWORD, when one is set): the way in
  *   invitations, /api/auth/*
+ *   /robots.txt                          answered by the Worker itself, before any of this (robotsTxt)
  *   everything else                      a session cookie, or off to /sign-in (pages) / 401 (API).
  *                                        The cookie's presence is checked here; every route and
  *                                        page then validates the session itself
@@ -120,7 +121,7 @@ export function portalAppHosts(env: { BETTER_AUTH_URL?: unknown; CF_SAAS_ZONE_ID
 export function portalHostRequest(request: Request, appHosts: string[]): Request | Response | null {
   const url = new URL(request.url);
   const host = url.hostname.toLowerCase();
-  if (appHosts.includes(host) || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1") return null;
+  if (onAppHost(host, appHosts)) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
   const token = TOKEN_PATH.exec(url.pathname)?.[1];
   const path = token ? `/share/${token}` : API_TOKEN_PATH.test(url.pathname) || url.pathname.startsWith("/_next/") || url.pathname === "/favicon.ico" ? url.pathname : null;
@@ -129,6 +130,47 @@ export function portalHostRequest(request: Request, appHosts: string[]): Request
   headers.set(PORTAL_HOST_HEADER, host);
   headers.delete("Cookie"); // Nothing on a portal domain signs in.
   return new Request(new URL(path + url.search, url.origin), { method: request.method, headers, redirect: "manual" });
+}
+
+const onAppHost = (host: string, appHosts: string[]) => appHosts.includes(host) || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1";
+
+/**
+ * The app is all behind sign-in, so crawlers are kept out of it. The pages anyone can open stay
+ * fetchable, so a search engine can read their noindex (next.config.ts, app/layout.tsx) and drop any
+ * copy it holds. A blocked URL can still be listed bare, and a share link's URL is its key.
+ */
+const APP_ROBOTS = `# HeatmapSEO is a signed-in app with nothing for search engines.
+# Pages anyone can open stay fetchable so crawlers can see that they are noindex.
+User-agent: *
+Allow: /sign-in
+Allow: /sign-up
+Allow: /forgot-password
+Allow: /reset-password
+Allow: /accept-invite/
+Allow: /share/
+Allow: /privacy
+Allow: /terms
+Allow: /skills/
+Disallow: /
+`;
+
+/** An agency's portal domain serves only share links, at /<link> as well as /share/<link>, and every page is noindex. */
+const PORTAL_ROBOTS = `# This domain serves client reports, and every page here is noindex.
+User-agent: *
+Allow: /
+`;
+
+/**
+ * /robots.txt for any host, answered by the Worker before the gate and portal routing: APP_ROBOTS on the
+ * app, PORTAL_ROBOTS on an agency's portal domain. Null for any other request.
+ */
+export function robotsTxt(request: Request, appHosts: string[] | null): Response | null {
+  const url = new URL(request.url);
+  if (url.pathname !== "/robots.txt" || (request.method !== "GET" && request.method !== "HEAD")) return null;
+  const portal = appHosts !== null && !onAppHost(url.hostname.toLowerCase(), appHosts);
+  return new Response(request.method === "HEAD" ? null : portal ? PORTAL_ROBOTS : APP_ROBOTS, {
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex" },
+  });
 }
 
 /** Which door the request came through, or the response that turns it away. */

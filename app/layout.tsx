@@ -10,6 +10,8 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: "HeatmapSEO",
   description: "Local SEO heatmaps: see where a business ranks on Google Maps, block by block.",
+  // Nothing in the app belongs in a search engine. The X-Robots-Tag header (next.config.ts) says so too.
+  robots: { index: false, follow: false },
   // The app has its own light and dark themes. This stops the Dark Reader extension recolouring them.
   other: { "darkreader-lock": "true" },
 };
