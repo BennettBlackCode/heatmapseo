@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The grid's Centre box. Type a town, ZIP code or address (Google Places autocomplete,
+ * The Grid Center box. Type a town, ZIP code or address (Google Places autocomplete,
  * when a Places key is set), or paste coordinates or a Google Maps link, and the grid
  * moves there. It's for a business that wants to rank in a town it isn't in, or a
  * service-area business whose pin is far from where its customers are.
@@ -122,7 +122,7 @@ export function CenterSearch({ near, places, onPick, className = "" }: { near: L
           aria-controls={`${id}-list`}
           aria-activedescendant={options.length ? `${id}-${Math.min(active, options.length - 1)}` : undefined}
           aria-autocomplete="list"
-          aria-label="Centre the grid on a place"
+          aria-label="Grid center"
           placeholder={places ? "Town, ZIP or address" : "Coordinates or Maps link"}
           className={`h-8 w-full rounded-[10px] border border-border-strong bg-surface pr-8 pl-8 text-small outline-none placeholder:text-fg-subtle focus:border-fg`}
         />

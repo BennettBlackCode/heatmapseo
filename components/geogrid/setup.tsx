@@ -307,7 +307,7 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
             <div className="mb-2.5 flex items-center justify-between">
               <h2 className={`${label} flex items-center gap-0.5`}>
                 Grid
-                <InfoTip label="the grid">The scan checks the ranking from every point. A circle reaches as far as a square with about 20% fewer points. On the map, click a point to skip it and drag the centre pin to move the grid. To centre it on a town, type the town in Centre.</InfoTip>
+                <InfoTip label="the grid">The scan checks the ranking from every point. A circle reaches as far as a square with about 20% fewer points. On the map, click a point to skip it and drag the center pin to move the grid. To center it on a town, type the town in Grid Center.</InfoTip>
               </h2>
               <SegmentedControl size="sm" label="Grid shape" value={grid.shape} onChange={(shape) => reshape({ shape })} options={[{ value: "square", label: "Square" }, { value: "circle", label: "Circle" }]} />
             </div>
@@ -357,10 +357,16 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
                 />
               </div>
               {business && spec && (
-                <div className="mt-3 flex items-start gap-3">
-                  <span className="w-[58px] shrink-0 pt-[7px] text-caption font-medium">Centre</span>
+                <div className="mt-3.5 border-t border-border pt-3">
+                  <div className="mb-1.5 flex items-center gap-0.5 text-caption font-medium">
+                    Grid Center
+                    <InfoTip label="the grid center" width={288}>
+                      Leave this blank and we&apos;ll center the grid on the business. To check a different area,{" "}
+                      {config?.autocomplete ? "type a town, ZIP code or address, or paste coordinates or a Google Maps link." : "paste coordinates or a Google Maps link."} You can also drag the center pin on the map.
+                    </InfoTip>
+                  </div>
                   <CenterSearch
-                    className="min-w-0 flex-1"
+                    className="w-full"
                     near={spec.center}
                     places={!!config?.autocomplete}
                     onPick={({ center, label, full }) => {
@@ -419,7 +425,7 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
                       </span>
                     )}
                     <button type="button" onClick={() => { patch({ center: null }); setCentredOn(null); }} className={`inline-flex shrink-0 items-center gap-1 rounded whitespace-nowrap font-medium text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg ${focusRing}`}>
-                      <Crosshair weight="bold" className="size-3" /> Re-centre
+                      <Crosshair weight="bold" className="size-3" /> Re-center
                     </button>
                   </p>
                 )}
