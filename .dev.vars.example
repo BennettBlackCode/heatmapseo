@@ -63,5 +63,8 @@ HEATMAPSEO_HOSTED=false
 # CHATWOOT_WEBSITE_TOKEN=
 # CHATWOOT_HMAC_TOKEN=
 
+# Optional: count sign-ups in Google Analytics. Never counts on localhost.
+# GOOGLE_ANALYTICS_ID=G-XXXXXXXXXX
+
 # Optional: a marketing site on another origin that may check sign-in, sign out and open the chat.
 # SITE_ORIGINS=https://example.com,https://www.example.com

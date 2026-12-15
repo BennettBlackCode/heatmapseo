@@ -62,8 +62,8 @@ function GoogleLogo() {
   );
 }
 
-/** "Continue with Google". Only rendered when the server has Google keys. */
-export function GoogleButton({ next, onError }: { next: string; onError: (message: string) => void }) {
+/** "Continue with Google". Only rendered when the server has Google keys. `count`: new accounts go by /sign-up/done, which counts them. */
+export function GoogleButton({ next, count, onError }: { next: string; count?: boolean; onError: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -73,7 +73,7 @@ export function GoogleButton({ next, onError }: { next: string; onError: (messag
       onClick={async () => {
         setBusy(true);
         const { authClient, authError } = await import("@/lib/auth/client");
-        const { error } = await authClient.signIn.social({ provider: "google", callbackURL: next, errorCallbackURL: "/sign-in?error=google" });
+        const { error } = await authClient.signIn.social({ provider: "google", callbackURL: next, ...(count ? { newUserCallbackURL: `/sign-up/done?next=${encodeURIComponent(next)}` } : {}), errorCallbackURL: "/sign-in?error=google" });
         if (error) {
           onError(authError(error));
           setBusy(false);

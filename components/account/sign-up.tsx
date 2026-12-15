@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { countSignUp, startAnalytics, stopAnalytics } from "@/lib/analytics";
 import { authClient, authError } from "@/lib/auth/client";
 import { authButton, authInput, authLink, AuthShell, Divider, Field, FormNote, GoogleButton, safeNext } from "./auth-ui";
 
-/** `plans`: the hosted app, whose new accounts start on the Free plan. A self-host has no plans. */
-export function SignUpForm({ google, next, email: invited, plans = true }: { google: boolean; next?: string; email?: string; plans?: boolean }) {
+/**
+ * `plans`: the hosted app, whose new accounts start on the Free plan. A self-host has no plans.
+ * `analytics`: the Google Analytics ID new accounts are counted under. Off for invitations and when none is set.
+ */
+export function SignUpForm({ google, next, email: invited, plans = true, analytics }: { google: boolean; next?: string; email?: string; plans?: boolean; analytics?: string }) {
   const to = safeNext(next);
   const [name, setName] = useState("");
   const [email, setEmail] = useState(invited ?? "");
@@ -14,6 +18,12 @@ export function SignUpForm({ google, next, email: invited, plans = true }: { goo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (!analytics) return;
+    startAnalytics(analytics);
+    return () => stopAnalytics(analytics);
+  }, [analytics]);
 
   if (sent) {
     return (
@@ -40,7 +50,7 @@ export function SignUpForm({ google, next, email: invited, plans = true }: { goo
     >
       {google && (
         <>
-          <GoogleButton next={to} onError={setError} />
+          <GoogleButton next={to} count={!!analytics} onError={setError} />
           <Divider />
         </>
       )}
@@ -54,7 +64,10 @@ export function SignUpForm({ google, next, email: invited, plans = true }: { goo
           const { error: failed } = await authClient.signUp.email({ name: name.trim() || email.split("@")[0], email, password, callbackURL: to });
           setBusy(false);
           if (failed) setError(failed.status === 422 ? "There's already an account with that email. Sign in instead." : authError(failed));
-          else setSent(true);
+          else {
+            setSent(true);
+            if (analytics) countSignUp("email");
+          }
         }}
       >
         <Field label="Name">

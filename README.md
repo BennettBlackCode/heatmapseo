@@ -102,6 +102,7 @@ Local values go in `.dev.vars`. In production, plain vars go under `vars` in the
 | `STRIPE_PRICE_PORTAL_DOMAIN` | No | The custom portal domain add-on's monthly price. |
 | `CF_SAAS_TOKEN`, `CF_SAAS_ZONE_ID`, `CF_SAAS_CNAME_TARGET`, `CF_SAAS_WORKER` | No | Custom domains for client portals, through Cloudflare for SaaS on your zone. |
 | `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN`, `CHATWOOT_HMAC_TOKEN` | No | A support chat bubble for signed-in users, from a Chatwoot website inbox with identity validation on. |
+| `GOOGLE_ANALYTICS_ID` | No | A Google Analytics measurement ID (`G-…`). Counts visits to the sign-up page and new accounts. It never loads in workspaces, client portals or share links. |
 | `SITE_ORIGINS` | No | A marketing site on another origin (comma-separated) that may check sign-in, sign out and open the support chat. |
 | `SITE_PASSWORD` | No | Basic auth in front of everything except share links and `/mcp`. |
 | `EMAIL_FROM` | No | Sender address. Default `HeatmapSEO <hello@heatmapseo.com>`. |

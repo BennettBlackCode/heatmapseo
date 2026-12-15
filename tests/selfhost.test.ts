@@ -34,7 +34,7 @@ test("a self-host gets the hosted app's build settings and none of its accounts,
 
   const written = parseJsonc(formatSelfhostConfig(selfhostConfig(hosted, { name: "my-seo", accountId: "acc", database, url: "https://my-seo.acme.workers.dev" })));
   const values = JSON.stringify(written);
-  for (const theirs of ["heatmapseo.com", "boldslate", "price_", hosted.d1_databases[0].database_id, hosted.vars.CF_SAAS_ZONE_ID, hosted.vars.CHATWOOT_WEBSITE_TOKEN]) assert.ok(!values.includes(theirs), theirs);
+  for (const theirs of ["heatmapseo.com", "boldslate", "price_", hosted.d1_databases[0].database_id, hosted.vars.CF_SAAS_ZONE_ID, hosted.vars.CHATWOOT_WEBSITE_TOKEN, hosted.vars.GOOGLE_ANALYTICS_ID]) assert.ok(!values.includes(theirs), theirs);
   assert.deepEqual(written.vars, { BETTER_AUTH_URL: "https://my-seo.acme.workers.dev" });
 });
 

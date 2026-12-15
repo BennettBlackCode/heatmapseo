@@ -58,6 +58,7 @@ Every integration the hosted app uses switches itself off when its settings are 
 |---|---|---|
 | Billing (Stripe) | `STRIPE_SECRET_KEY` and `STRIPE_PRICE_PRO` | There are no plans. Every workspace has every tool with no limits, and nothing about plans or billing is shown. `scripts/set-plan.sh` is for the hosted app only. Never set `HEATMAPSEO_HOSTED` on a self-host: it marks the hosted app, where plans always apply. The script leaves it out. |
 | Support chat (Chatwoot) | `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN` and `CHATWOOT_HMAC_TOKEN` | There's no chat bubble, and no chat script is loaded. |
+| Sign-up counts (Google Analytics) | `GOOGLE_ANALYTICS_ID` | No analytics script is loaded anywhere. With it, only the sign-up pages load one. |
 | Custom portal domains (Cloudflare for SaaS) | `CF_SAAS_TOKEN`, `CF_SAAS_ZONE_ID`, `CF_SAAS_CNAME_TARGET` and `CF_SAAS_WORKER` | The domain card and the MCP portal domain tools are hidden, and every host serves the whole app. With them set, a self-host's workspaces can add a domain without the hosted app's paid add-on. |
 | Email (Cloudflare Email Service) | the `send_email` binding `EMAIL` | Mail is written to the log with its link, for `wrangler tail`. |
 | DataForSEO | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD`, or a key saved in Settings | Scans run on demo data. |

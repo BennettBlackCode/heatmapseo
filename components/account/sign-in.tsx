@@ -12,7 +12,8 @@ const ERRORS: Record<string, string> = {
   TOKEN_EXPIRED: "That link has expired. Sign in to get a new one.",
 };
 
-export function SignInForm({ google, next, error, reset }: { google: boolean; next?: string; error?: string; reset?: boolean }) {
+/** `count`: a first-time Google sign-in is a new account, so it's counted as a sign-up. */
+export function SignInForm({ google, next, error, reset, count }: { google: boolean; next?: string; error?: string; reset?: boolean; count?: boolean }) {
   const to = safeNext(next);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -33,7 +34,7 @@ export function SignInForm({ google, next, error, reset }: { google: boolean; ne
     >
       {google && (
         <>
-          <GoogleButton next={to} onError={(text) => setNote({ text })} />
+          <GoogleButton next={to} count={count} onError={(text) => setNote({ text })} />
           <Divider />
         </>
       )}

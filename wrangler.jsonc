@@ -54,7 +54,9 @@
 		// Support chat: a Chatwoot website inbox. The URL and widget token are public; the HMAC token is a
 		// secret: CHATWOOT_HMAC_TOKEN. Delete these and the chat stays off.
 		"CHATWOOT_URL": "https://chat.boldslate.com",
-		"CHATWOOT_WEBSITE_TOKEN": "LYKpxHJtTFhfYNmFKcdMXqCw"
+		"CHATWOOT_WEBSITE_TOKEN": "LYKpxHJtTFhfYNmFKcdMXqCw",
+		// Google Analytics for heatmapseo.com and the sign-up page only (lib/analytics.ts). The ID is public.
+		"GOOGLE_ANALYTICS_ID": "G-PK01JCF6W5"
 	},
 	"services": [
 		{
