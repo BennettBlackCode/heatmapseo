@@ -73,7 +73,7 @@ function headline(c: Client, h: Awaited<ReturnType<typeof history>>) {
 const listClientsTool = tool({
   name: "list_clients",
   title: "List clients",
-  description: "Free. The businesses this agency works for, each with its business id (pass it to get_client, or as business.id to other tools), its latest average geo-grid rank, AI visibility and GBP audit score, and its portal link.",
+  description: "Free. The businesses this agency works for, each with its business id (accepted by get_client, and as business.id by other tools), its latest average geo-grid rank, AI visibility and GBP audit score, and its portal link.",
   shape: { name: z.string().max(200).optional().describe("Only clients whose name contains this.") },
   handler: async (args, ctx) => {
     const all = await clientsOrThrow(() => listClients(ctx.db, ctx.org));
@@ -137,7 +137,7 @@ const addClientTool = tool({
   name: "add_client",
   title: "Add a client",
   description:
-    "Free. Adds a business to the agency's clients and turns its client portal on. Returns the client and its portal: `portal.url` is the link to send the client; it always shows their newest scans. Adding a business that is already a client refreshes its details and leaves its portal as it was. Get the business from find_business first.",
+    "Free. Adds a business to the agency's clients and turns its client portal on. Returns the client and its portal: `portal.url` is the link to send the client; it always shows their newest scans. Adding a business that is already a client refreshes its details and leaves its portal as it was. Takes a business in the form find_business returns.",
   shape: {
     business,
     label: z.string().max(60).optional().describe('A short tag, e.g. "Retainer".'),
@@ -162,7 +162,7 @@ const addClientTool = tool({
 const updateClientTool = tool({
   name: "update_client",
   title: "Change a client",
-  description: 'Free. Changes a client\'s label or note. "" clears one. For what the client\'s portal shows, use update_client_portal.',
+  description: 'Free. Changes a client\'s label or note. "" clears one. What the client\'s portal shows is not changed.',
   shape: {
     id: z.string().min(1).max(300).describe("The client's business id, from list_clients."),
     label: z.string().max(60).optional(),
@@ -200,7 +200,7 @@ const updatePortalTool = tool({
   name: "update_client_portal",
   title: "Change a client's portal",
   description:
-    "Free. Changes what a client's portal shows, or turns it on or off. Only the fields given change. Turning it off keeps the link: it shows \"This report is off\" until it is turned on again. newLink: true gives the portal a new address and the old one stops working, so only do that when the user asks. Changes show on the portal at once.",
+    "Free. Changes what a client's portal shows, or turns it on or off. Only the fields given change. Turning it off keeps the link: it shows \"This report is off\" until it is turned on again. newLink: true gives the portal a new address and the old one stops working. Changes show on the portal at once.",
   shape: {
     id: z.string().min(1).max(300).describe("The client's business id, from list_clients."),
     on: z.boolean().optional().describe("Portal on or off."),
@@ -272,9 +272,9 @@ const setDomainTool = tool({
   name: "set_portal_domain",
   title: "Set the portal domain",
   description:
-    "Free (needs the White-label portal add-on, $20/mo). Sets the agency's own domain for client portals, e.g. reports.theiragency.com: a subdomain they own, one per workspace. Replaces any domain set before. Tell the user to add the DNS record in the answer (a CNAME); it goes live a few minutes after that, and get_portal_domain shows when. Setting the same domain again checks it now.",
+    "Free (needs the White-label portal add-on, $20/mo). Sets the agency's own domain for client portals, e.g. reports.theiragency.com: a subdomain they own, one per workspace. Replaces any domain set before. The answer includes the DNS record the agency has to add (a CNAME); the domain goes live a few minutes after that. Setting the same domain again checks it now.",
   selfhostDescription:
-    "Free. Sets the agency's own domain for client portals, e.g. reports.theiragency.com: a subdomain they own, one per workspace. Replaces any domain set before. Tell the user to add the DNS record in the answer (a CNAME); it goes live a few minutes after that, and get_portal_domain shows when. Setting the same domain again checks it now.",
+    "Free. Sets the agency's own domain for client portals, e.g. reports.theiragency.com: a subdomain they own, one per workspace. Replaces any domain set before. The answer includes the DNS record the agency has to add (a CNAME); the domain goes live a few minutes after that. Setting the same domain again checks it now.",
   shape: { hostname: z.string().min(4).max(253).describe("A subdomain the agency owns, like reports.theiragency.com.") },
   // Replaces any domain set before, so links on the old one stop working. The same domain again only re-checks it.
   readOnly: false,
@@ -296,7 +296,7 @@ const setDomainTool = tool({
 const removeDomainTool = tool({
   name: "remove_portal_domain",
   title: "Remove the portal domain",
-  description: "Free. Removes the agency's portal domain. Client links go back to the app's own domain, so links already sent on the old domain stop working. Only do this when the user asks.",
+  description: "Free. Removes the agency's portal domain. Client links go back to the app's own domain, so links already sent on the old domain stop working.",
   shape: {},
   readOnly: false,
   destructive: true,

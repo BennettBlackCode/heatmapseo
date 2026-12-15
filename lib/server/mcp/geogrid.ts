@@ -204,7 +204,7 @@ const paid = paidTools({
   id: "geogrid",
   title: "Run a geo-grid scan",
   what: "a Google Maps rank scan across a grid of points around a business, one scan per keyword (two with localPack: Maps and the Google Search 3-pack), in queued mode ($0.0006 per point per keyword for each)",
-  returns: "Returns scan ids at once; results arrive a few minutes later, so read them with get_scan.",
+  returns: "Returns scan ids at once; results arrive a few minutes later and are read with get_scan.",
   shape: scanShape,
   estimate: (args) => {
     const points = activePoints(gridOf(args)).length;
@@ -257,7 +257,7 @@ const paid = paidTools({
 const listScans = tool({
   name: "list_scans",
   title: "List geo-grid scans",
-  description: "Free. Geo-grid scans already made, newest first, with their headline numbers. Check this before running a new scan: a recent one may already answer the question.",
+  description: "Free. Geo-grid scans already made, newest first, with their headline numbers. Includes each scan's date.",
   shape: {
     business: z.string().max(200).optional().describe("Only scans whose business name contains this."),
     keyword: z.string().max(200).optional().describe("Only scans of exactly this keyword."),
@@ -286,7 +286,7 @@ const getScan = tool({
   name: "get_scan",
   title: "Read a geo-grid scan",
   description:
-    "Free. One scan: the heatmap as an image (PNG: the business's rank at every grid point, coloured like the app, north up) and a compact summary: average rank, top-3 share, the weakest directions, the top competitors, the change since the previous scan, and a Top Priority action plan (one top action with impact and effort, why, expected outcome and where to start, plus 2-3 more) worked out from those numbers. While a scan is still collecting it reports progress and the image shows the points that are in; call again a minute or two later.",
+    "Free. One scan: the heatmap as an image (PNG: the business's rank at every grid point, coloured like the app, north up) and a compact summary: average rank, top-3 share, the weakest directions, the top competitors, the change since the previous scan, and a Top Priority action plan (one top action with impact and effort, why, expected outcome and where to start, plus 2-3 more) worked out from those numbers. While a scan is still collecting it reports progress and the image shows the points that are in so far.",
   shape: { id: z.string().regex(SCAN_ID).describe("The scan id from run_geogrid or list_scans.") },
   openWorld: true, // a scan still collecting is fetched from the provider
   handler: async (args, ctx): Promise<string | ToolOutput> => {
@@ -351,7 +351,7 @@ const listSchedules = tool({
 const scheduleScan = tool({
   name: "schedule_scan",
   title: "Make a scan repeat",
-  description: "Commits to future spending. Makes an existing scan repeat on the server with the same business, keyword, grid and sources (Google Maps, plus the 3-pack when the scan's run had one), in queued mode ($0.0006 per point for each source). There is one repeat rule per business + keyword: scheduling it again replaces the rule. Tell the user the cost per run and per month first, and pass the per-run amount they agreed to as maxCostUsd.",
+  description: "Commits to future spending. Makes an existing scan repeat on the server with the same business, keyword, grid and sources (Google Maps, plus the 3-pack when the scan's run had one), in queued mode ($0.0006 per point for each source). There is one repeat rule per business + keyword: scheduling it again replaces the rule. maxCostUsd is the most the user has approved per run.",
   // Replaces the business + keyword's rule, and commits to paid scans on Google Maps from then on.
   readOnly: false,
   destructive: true,

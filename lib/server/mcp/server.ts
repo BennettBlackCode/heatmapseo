@@ -43,7 +43,7 @@ const ADAPTERS: Record<string, McpTool[]> = {
 const findBusiness = tool({
   name: "find_business",
   title: "Find a business",
-  description: "Looks a business up on Google Maps and returns matching listings with the fields every other tool needs (id, name, address, lat, lng, placeId). Costs about $0.002 per search on real data. Accepts a name (add the city), a Google Maps link, a Place ID, a CID, or \"lat,lng\". Confirm the right listing with the user when there is more than one: a scan centred on the wrong listing is wasted money.",
+  description: "Looks a business up on Google Maps and returns matching listings with the fields every other tool needs (id, name, address, lat, lng, placeId). Costs about $0.002 per search on real data. Accepts a name (add the city), a Google Maps link, a Place ID, a CID, or \"lat,lng\". Several listings can match one name, and scans are centred on the listing given.",
   shape: {
     query: z.string().min(2).max(600).describe('E.g. "Radiant Plumbing Austin TX", a Maps URL, or a Place ID.'),
     near: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional().describe("Search around this point instead of the whole country."),
@@ -70,7 +70,7 @@ const findBusiness = tool({
 const getBudget = tool({
   name: "get_budget",
   title: "Spend and budget",
-  description: "Free. What has been spent on DataForSEO this calendar month (UTC) by tool, the monthly cap and what is left under it, and the DataForSEO account balance. Check it before a large run.",
+  description: "Free. What has been spent on DataForSEO this calendar month (UTC) by tool, the monthly cap and what is left under it, and the DataForSEO account balance.",
   shape: {},
   openWorld: true,
   handler: async (_args, ctx) => {

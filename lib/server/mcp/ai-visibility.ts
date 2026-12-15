@@ -22,7 +22,7 @@ const runUrl = (ctx: AgentCtx, id: string) => `${ctx.origin}/tools/ai-visibility
 const shape = {
   business: businessShape,
   prompts: z.array(z.string().min(3).max(300)).min(1).max(MAX_PROMPTS).describe("Questions a customer might ask an AI, e.g. \"best plumber in Austin\". Up to 10."),
-  engines: z.array(z.enum(ENGINE_IDS as [EngineId, ...EngineId[]])).optional().describe(`Which AIs to ask. Default ${DEFAULT_ENGINES.join(" + ")} (about $${ENGINES.chatgpt.live} an answer). perplexity (~$${ENGINES.perplexity.live}) and claude (~$${ENGINES.claude.live} an answer) cost more: add them only when the user wants them.`),
+  engines: z.array(z.enum(ENGINE_IDS as [EngineId, ...EngineId[]])).optional().describe(`Which AIs to ask. Default ${DEFAULT_ENGINES.join(" + ")} (about $${ENGINES.chatgpt.live} an answer). perplexity (~$${ENGINES.perplexity.live}) and claude (~$${ENGINES.claude.live} an answer) cost more and are off unless listed.`),
   domain: z.string().max(200).optional().describe("The business's website, e.g. radiantplumbing.com. Helps spot it in answers and cited sources."),
   queued: z.boolean().default(false).describe("ChatGPT and Gemini through DataForSEO's queue: about a third of the price, answers in minutes instead of seconds."),
 };
@@ -72,7 +72,7 @@ const paid = paidTools({
   id: "ai-visibility",
   title: "Check AI visibility",
   what: "an AI visibility check: each prompt is asked on each chosen AI and the answers are read for the business and its competitors",
-  returns: "Returns how often the business is named, by AI, who else is named, and which sites the answers cite. Live checks usually finish in under a minute; call get_ai_visibility if it isn't done.",
+  returns: "Returns how often the business is named, by AI, who else is named, and which sites the answers cite. Live checks usually finish in under a minute; get_ai_visibility returns the results of one still running.",
   shape,
   estimate: (args) => {
     const input = inputOf(args as Args);
@@ -90,7 +90,7 @@ const paid = paidTools({
 const list = tool({
   name: "list_ai_visibility",
   title: "List AI visibility checks",
-  description: "Free. AI visibility checks already made, newest first. Check this before running a new one.",
+  description: "Free. AI visibility checks already made, newest first.",
   shape: { business: z.string().max(200).optional().describe("Only checks whose business name contains this."), limit: z.number().int().min(1).max(100).default(20) },
   handler: async (args, ctx) => {
     const runs = JSON.parse(await listRuns(await db(), ctx.org)) as AiRun[];

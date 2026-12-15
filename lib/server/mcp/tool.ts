@@ -119,7 +119,7 @@ export function paidTools<S extends z.ZodRawShape>(def: { id: string; title: str
     tool({
       name: `estimate_${suffix}`,
       title: `Estimate: ${def.title}`,
-      description: `Free. What run_${suffix} would cost for this input, in USD. Call this first and tell the user the cost before running anything.`,
+      description: `Free. What run_${suffix} would cost for this input, in USD. Nothing is run or billed.`,
       shape: def.shape,
       handler: async (args, ctx) => {
         const e = priced(args, ctx);
@@ -129,7 +129,7 @@ export function paidTools<S extends z.ZodRawShape>(def: { id: string; title: str
     tool({
       name: `run_${suffix}`,
       title: def.title,
-      description: `Costs money. Runs ${def.what}. ${def.returns} Always call estimate_${suffix} first, tell the user the cost, and pass what they agreed to as maxCostUsd. Refused when the estimate is above maxCostUsd or the monthly spend cap would be passed.`,
+      description: `Costs money. Runs ${def.what}. ${def.returns} maxCostUsd is the most the user has approved for this run; estimate_${suffix} gives the price for free. Refused when the estimate is above maxCostUsd or the monthly spend cap would be passed.`,
       shape: { ...def.shape, maxCostUsd },
       // Every run is a new purchase from the provider: never safe to repeat. It only adds records.
       readOnly: false,
@@ -164,7 +164,7 @@ export const businessShape = z
     reviews: z.number().optional(),
     category: z.string().max(120).optional(),
   })
-  .describe("The business, as find_business returned it. Pass the whole object back unchanged.");
+  .describe("The business, as find_business returned it, with every field unchanged.");
 
 export type BusinessArg = z.infer<typeof businessShape>;
 

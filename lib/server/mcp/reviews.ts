@@ -102,7 +102,7 @@ const paid = paidTools({
   id: "reviews",
   title: "Compare review velocity",
   what: "a review velocity comparison: the newest Google reviews of the business and each competitor are read and compared",
-  returns: "Returns reviews per month and its trend, last 30 days, reply rate and time, recent rating, days since the last review, the reviews a month needed to catch the most-reviewed competitor, and the business's unanswered reviews. Usually done in about a minute; call get_reviews if it isn't.",
+  returns: "Returns reviews per month and its trend, last 30 days, reply rate and time, recent rating, days since the last review, the reviews a month needed to catch the most-reviewed competitor, and the business's unanswered reviews. Usually done in about a minute; get_reviews returns the results of one still running.",
   shape,
   estimate: (args) => {
     const input = inputOf(args as Args);
@@ -118,7 +118,7 @@ const paid = paidTools({
 const list = tool({
   name: "list_reviews",
   title: "List review velocity runs",
-  description: "Free. Review velocity runs already made, newest first. Check this before running a new one.",
+  description: "Free. Review velocity runs already made, newest first.",
   shape: { business: z.string().max(200).optional().describe("Only runs whose business name contains this."), limit: z.number().int().min(1).max(100).default(20) },
   handler: async (args, ctx) => {
     const runs = JSON.parse(await listRuns(await db(), ctx.org)) as RunSummary[];

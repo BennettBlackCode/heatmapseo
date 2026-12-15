@@ -93,7 +93,7 @@ const paid = paidTools({
 const listAudits = tool({
   name: "list_gbp_audits",
   title: "List GBP audits",
-  description: "Free. GBP audits already made, newest first: score, competitor average and number of gaps. Check this before running a new audit.",
+  description: "Free. GBP audits already made, newest first: score, competitor average and number of gaps.",
   shape: { business: z.string().max(200).optional().describe("Only audits whose business name contains this."), limit: z.number().int().min(1).max(100).default(20) },
   handler: async (args, ctx) => {
     let results: { summary: string }[];

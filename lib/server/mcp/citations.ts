@@ -90,7 +90,7 @@ const paid = paidTools({
   id: "citations",
   title: "Check citations",
   what: "a citation check: one Google search per directory (Yelp, Facebook, BBB, Angi, Apple Maps…) finds the business's listings, each listing page is read, and its name, address, phone and website are compared with the business's own",
-  returns: "Starts the check and returns its id and first progress; the searches take a few minutes in DataForSEO's queue, so call get_citations for the results.",
+  returns: "Starts the check and returns its id and first progress; the searches take a few minutes in DataForSEO's queue, and get_citations returns the results.",
   shape,
   estimate: (args) => {
     const input = inputOf(args as Args);
@@ -119,7 +119,7 @@ const paid = paidTools({
 const list = tool({
   name: "list_citations",
   title: "List citation checks",
-  description: "Free. Citation checks already made, newest first: score, live listings, how many need fixing. Check this before running a new one.",
+  description: "Free. Citation checks already made, newest first: score, live listings, how many need fixing.",
   shape: { business: z.string().max(200).optional().describe("Only checks whose business name contains this."), limit: z.number().int().min(1).max(100).default(20) },
   handler: async (args, ctx) => {
     const runs = JSON.parse(await listSummaries(await db(), ctx.org)) as CitationSummary[];
