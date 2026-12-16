@@ -208,7 +208,10 @@ Open the repo in Claude Code, or another coding agent, and ask it to "deploy thi
 The app serves an MCP endpoint that acts as one workspace.
 
 - **Endpoint:** `https://app.heatmapseo.com/mcp` (or `/mcp` on your own host)
-- **Auth:** `Authorization: Bearer hs_...`. Create a key in Settings → API keys. Without a key, a client can still connect and list the tools, which is what MCP directories read, but calling a tool needs one.
+- **Sign in:** give Claude, ChatGPT, Claude Code or Cursor the endpoint and it opens HeatmapSEO for you to sign in and agree (OAuth 2.1 with PKCE and dynamic client registration). The workspace's owner and admins can connect apps, and disconnect them in Settings → API keys.
+- **Or an API key:** for agents that can't open a browser, create a key in Settings → API keys and send it as `Authorization: Bearer hs_...`.
+
+A client can connect and list the tools without either, which is what MCP directories read. Calling a tool needs one. With an API key:
 
 ```json
 {

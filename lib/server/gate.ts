@@ -10,6 +10,7 @@
  *                                        (or the older ol_…, or `?key=`). Only a key of the right
  *                                        shape gets through here; the route then looks it up
  *                                        (app/mcp/route.ts) and turns away any it doesn't know.
+ *                                        An OAuth access token (`Bearer hso_…`) works the same way.
  *                                        A POST with no credentials at all gets through too, and the
  *                                        route answers it only for the handshake and the tool list.
  *   /api/clients…, /api/portal-domain,   a session cookie, or an API key in the header
@@ -18,6 +19,9 @@
  *                                        The route looks the key up (lib/server/workspace.ts apiWorkspace).
  *   /sign-in, /sign-up, password reset,  open (after SITE_PASSWORD, when one is set): the way in
  *   invitations, /api/auth/*
+ *   /.well-known/oauth-…, and            open, even with SITE_PASSWORD: an MCP client's server calls
+ *   /api/auth/oauth2/token|register|     these, with no browser and no cookie. The provider checks
+ *   revoke                               each request itself (lib/server/auth.ts)
  *   /robots.txt                          answered by the Worker itself, before any of this (robotsTxt)
  *   everything else                      a session cookie, or off to /sign-in (pages) / 401 (API).
  *                                        The cookie's presence is checked here; every route and
@@ -31,6 +35,7 @@
  * No Next.js imports, so it can be tested on its own (tests/gate.test.ts).
  */
 import { KEY_SHAPE, keyFromRequest } from "./api-keys";
+import { accessTokenFromRequest, PROTECTED_RESOURCE_PATH } from "./oauth";
 
 export const MCP_PATH = "/mcp";
 export const WEBHOOK_PATH = "/api/billing/webhook";
@@ -50,6 +55,9 @@ const LEGAL = /^\/(?:privacy|terms)\/?$|^\/api\/email\/unsubscribe$/;
 /** The way in: open to anyone (behind SITE_PASSWORD when it is set). */
 const AUTH_PATHS = /^\/(?:sign-in|sign-up|forgot-password|reset-password)\/?$|^\/accept-invite\/[A-Za-z0-9_-]{1,64}\/?$|^\/api\/auth(?:\/|$)|^\/_next\/|^\/skills\//;
 
+/** What an MCP client's own server calls to connect: discovery, and the token endpoints. No cookie is read, so any origin may ask. */
+export const OAUTH_OPEN = /^\/\.well-known\/oauth-(?:protected-resource|authorization-server)(?:\/[a-z/]{1,40})?$|^\/api\/auth\/oauth2\/(?:token|register|revoke)$/;
+
 /** Better Auth's session cookie (cookiePrefix "heatmapseo"), plain or with the __Secure- prefix it gets on https. */
 const SESSION_COOKIE = /(?:^|;\s*)(?:__Secure-)?heatmapseo\.session_token=[^;\s]/;
 
@@ -58,18 +66,22 @@ export const MCP_CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id, Mcp-Method, Mcp-Name, Last-Event-ID",
-  "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version, WWW-Authenticate",
   "Access-Control-Max-Age": "86400",
 } as const;
 
-/** 401 for /mcp, as a JSON-RPC error so MCP clients show the reason. */
 /** Whether a request carries any credentials: an Authorization header of any kind, or `?key=`. */
 export const carriesCredentials = (request: Request) => request.headers.has("Authorization") || new URL(request.url).searchParams.has("key");
 
-export function mcpUnauthorized(message = "A valid HeatmapSEO API key is required. Create one in Settings → API keys and send it as: Authorization: Bearer <key>") {
+/**
+ * 401 for /mcp, as a JSON-RPC error so MCP clients show the reason. With `request`, it also says where to sign in
+ * (RFC 9728), which is what makes Claude or ChatGPT open the sign-in page.
+ */
+export function mcpUnauthorized(request: Request | null, message = "Sign in to HeatmapSEO to use its tools, or send an API key (Settings → API keys) as: Authorization: Bearer <key>") {
+  const signIn = request ? `, resource_metadata="${new URL(request.url).origin}${PROTECTED_RESOURCE_PATH}/mcp"${request.headers.has("Authorization") ? ', error="invalid_token"' : ""}` : "";
   return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }), {
     status: 401,
-    headers: { "Content-Type": "application/json", "WWW-Authenticate": 'Bearer realm="HeatmapSEO MCP"', "Cache-Control": "no-store", ...MCP_CORS },
+    headers: { "Content-Type": "application/json", "WWW-Authenticate": `Bearer realm="HeatmapSEO MCP"${signIn}`, "Cache-Control": "no-store", ...MCP_CORS },
   });
 }
 
@@ -201,8 +213,10 @@ export function gate(request: Request, sitePassword: string): Door | Response {
     if (request.method === "OPTIONS") return "mcp";
     // A POST with no credentials at all may still list the tools: the route answers only the handshake and the
     // lists (KEYLESS_METHODS in lib/server/mcp/server.ts) and gives everything else this same 401.
-    return keyFromRequest(request) || (request.method === "POST" && !carriesCredentials(request)) ? "mcp" : mcpUnauthorized();
+    return keyFromRequest(request) || accessTokenFromRequest(request) || (request.method === "POST" && !carriesCredentials(request)) ? "mcp" : mcpUnauthorized(request);
   }
+
+  if (OAUTH_OPEN.test(path)) return "auth";
 
   // The REST API with a key: like /mcp, the key is the credential, not the site password.
   if (KEY_API.test(path) && bearerKey(request)) return "api";

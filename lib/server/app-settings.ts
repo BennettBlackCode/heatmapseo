@@ -8,6 +8,7 @@ import { tools } from "@/tools/registry";
 import { listApiKeys, type ApiKeyInfo } from "./api-keys";
 import { getDb, type D1 } from "./db";
 import { rulesFor, type Plan } from "./entitlements";
+import { listConnectedApps, type ConnectedApp } from "./oauth";
 import { usableSecret } from "./secrets";
 import { maskKey, maskLogin } from "./settings";
 import { INCLUDED, LOOKUP_TOOL, readBudget, spendSummary } from "./spend";
@@ -86,6 +87,8 @@ export interface SettingsStatus {
   demo: { on: boolean; locked: "env" | "nokeys" | null };
   spend: { capUsd: number | null; monthUsd: number; pendingUsd: number; tools: { tool: string; name: string; usd: number; runs: number }[] };
   apiKeys: ApiKeyInfo[];
+  /** Apps connected by signing in (OAuth), like Claude and ChatGPT. */
+  apps: ConnectedApp[];
 }
 
 const toolName = (id: string) => (id === LOOKUP_TOOL ? "Business lookups" : id.endsWith(INCLUDED) ? "Included scans" : (tools.find((t) => t.id === id)?.name ?? id));
@@ -97,7 +100,7 @@ export async function settingsStatus(ws: Workspace): Promise<SettingsStatus> {
   const { stored, creds } = ws;
   // Plans without their own key show the platform's; Pro shows the platform's until it saves its own.
   const platform = !rulesFor(ws.plan).ownKey || creds.source === "platform";
-  const [budget, summary, apiKeys] = await Promise.all([readBudget(db, ws), spendSummary(db, ws.id), db ? listApiKeys(db, ws.id).catch(() => []) : Promise.resolve([])]);
+  const [budget, summary, apiKeys, apps] = await Promise.all([readBudget(db, ws), spendSummary(db, ws.id), db ? listApiKeys(db, ws.id).catch(() => []) : Promise.resolve([]), db ? listConnectedApps(db, ws.id).catch(() => []) : Promise.resolve([])]);
 
   // On its own key, what the workspace pays DataForSEO: included scans on our key aren't its money.
   const ownTools = creds.source === "own" ? summary.tools.filter((t) => !t.tool.endsWith(INCLUDED)) : summary.tools;
@@ -121,5 +124,6 @@ export async function settingsStatus(ws: Workspace): Promise<SettingsStatus> {
     demo: { on: envDemo || stored.demo || !hasKeys, locked: envDemo ? "env" : !hasKeys ? "nokeys" : null },
     spend: { capUsd: budget.ceiling ? stored.capUsd : budget.capUsd, monthUsd: ownTools.reduce((s, t) => s + t.usd, 0), pendingUsd: budget.pendingUsd, tools: ownTools.map((t) => ({ ...t, name: toolName(t.tool) })) },
     apiKeys,
+    apps,
   };
 }

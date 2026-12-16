@@ -50,27 +50,39 @@ function Row({ name, tip, children }: { name: string; tip?: React.ReactNode; chi
 
 type Client = "claude-code" | "claude" | "cursor" | "chatgpt";
 const CLIENTS: { value: Client; label: string }[] = [
-  { value: "claude-code", label: "Claude Code" },
   { value: "claude", label: "Claude" },
-  { value: "cursor", label: "Cursor" },
   { value: "chatgpt", label: "ChatGPT" },
+  { value: "claude-code", label: "Claude Code" },
+  { value: "cursor", label: "Cursor" },
 ];
 
-const URL_KEY_TIP = "The key rides in the address here, because this client can't send it in a header. Anyone with the full address can use the key, so treat it like a password, and revoke the key if it leaks.";
-
 function Connect({ url, apiKey }: { url: string; apiKey: string }) {
-  const [client, setClient] = useState<Client>("claude-code");
-  const withKey = `${url}?key=${apiKey}`;
+  const [client, setClient] = useState<Client>("claude");
   return (
     <section aria-label="Connect" className={`${card} p-5`}>
-      <CardHead title="Connect" tip={apiKey === PLACEHOLDER ? `Pick where your agent runs and copy what it needs. Create a key above and it is filled in here; otherwise replace ${PLACEHOLDER} yourself.` : "Pick where your agent runs and copy what it needs. The key you just created is filled in. It won't be shown again after you leave this page."} />
+      <CardHead title="Connect" tip="Pick where your agent runs. It opens HeatmapSEO for you to sign in and agree, so there is no key to copy. An API key works too, for agents that can't open a browser." />
       <SegmentedControl label="Agent" options={CLIENTS} value={client} onChange={setClient} className="scroll-none mt-4 max-w-full overflow-x-auto" />
 
       <div className="mt-4 space-y-4">
+        {client === "claude" && (
+          <Row name="Server URL" tip="In claude.ai or the Claude desktop app: Customize → Connectors → Add → Add custom connector. Name it HeatmapSEO, paste this address, then choose Connect and sign in.">
+            <CopyField label="Server URL" value={url} />
+          </Row>
+        )}
+
+        {client === "chatgpt" && (
+          <Row name="Server URL" tip="At chatgpt.com/plugins choose +, then Add custom MCP server. Paste this as the Server URL, set Authentication to OAuth, and sign in.">
+            <CopyField label="Server URL" value={url} />
+          </Row>
+        )}
+
         {client === "claude-code" && (
           <>
-            <Row name="Add the server" tip="Run this in a terminal. Add --scope user to make it available in every project, or --scope project to share it through the repo's .mcp.json (leave the key out of a shared file).">
-              <Snippet name="Claude Code command" text={`claude mcp add --transport http heatmapseo ${url} \\\n  --header "Authorization: Bearer ${apiKey}"`} />
+            <Row name="Add the server" tip="Run this in a terminal, then type /mcp in Claude Code, pick heatmapseo and sign in. Add --scope user to make it available in every project.">
+              <Snippet name="Claude Code command" text={`claude mcp add --transport http heatmapseo ${url}`} />
+            </Row>
+            <Row name="Or with an API key" tip={`For a machine with no browser. ${keyTip(apiKey)}`}>
+              <Snippet name="Claude Code command with an API key" text={`claude mcp add --transport http heatmapseo ${url} \\\n  --header "Authorization: Bearer ${apiKey}"`} />
             </Row>
             <Row name="Add the skill" tip="Optional. A skill file that teaches Claude how to run a local SEO audit with these tools: estimate first, state the cost, read a scan properly. This installs it for your user.">
               <Snippet name="Skill install command" text={`mkdir -p ~/.claude/skills/heatmapseo\ncurl -fsSL ${new URL(SKILL_PATH, url).href} \\\n  -o ~/.claude/skills/heatmapseo/SKILL.md`} />
@@ -78,35 +90,22 @@ function Connect({ url, apiKey }: { url: string; apiKey: string }) {
           </>
         )}
 
-        {client === "claude" && (
+        {client === "cursor" && (
           <>
-            <Row name="Server URL" tip="In claude.ai or the Claude desktop app: Customize → Connectors → Add → Add custom connector. Name it HeatmapSEO, paste this address, and choose No sign-in.">
-              <CopyField label="Server URL" value={url} />
+            <Row name="mcp.json" tip="Save as .cursor/mcp.json in a project, or ~/.cursor/mcp.json for every project, then sign in from Cursor's MCP settings. If the file already has servers, add the heatmapseo entry beside them.">
+              <Snippet name="Cursor configuration" text={JSON.stringify({ mcpServers: { heatmapseo: { url } } }, null, 2)} />
             </Row>
-            <Row name="Request header: authorization" tip="In the same dialog, open Request headers, pick authorization, and paste this as the value, with the word Bearer and the space. Request headers are still rolling out: if your dialog doesn't have the section, use the address below instead.">
-              <CopyField label="Authorization header value" value={`Bearer ${apiKey}`} />
-            </Row>
-            <Row name="Or one address with the key in it" tip={`For a dialog with no Request headers section: paste this as the server URL and choose No sign-in. ${URL_KEY_TIP}`}>
-              <CopyField label="Server URL with key" value={withKey} />
+            <Row name="Or with an API key" tip={keyTip(apiKey)}>
+              <Snippet name="Cursor configuration with an API key" text={JSON.stringify({ mcpServers: { heatmapseo: { url, headers: { Authorization: `Bearer ${apiKey}` } } } }, null, 2)} />
             </Row>
           </>
-        )}
-
-        {client === "cursor" && (
-          <Row name="mcp.json" tip="Save as .cursor/mcp.json in a project, or ~/.cursor/mcp.json for every project. If the file already has servers, add the heatmapseo entry beside them.">
-            <Snippet name="Cursor configuration" text={JSON.stringify({ mcpServers: { heatmapseo: { url, headers: { Authorization: `Bearer ${apiKey}` } } } }, null, 2)} />
-          </Row>
-        )}
-
-        {client === "chatgpt" && (
-          <Row name="Server URL" tip={`At chatgpt.com/plugins choose +, then Add custom MCP server. Paste this as the Server URL and set Authentication to No authentication. ${URL_KEY_TIP}`}>
-            <CopyField label="Server URL with key" value={withKey} />
-          </Row>
         )}
       </div>
     </section>
   );
 }
+
+const keyTip = (apiKey: string) => (apiKey === PLACEHOLDER ? `Create a key above and it is filled in here; otherwise replace ${PLACEHOLDER} yourself.` : "The key you just created is filled in. It won't be shown again after you leave this page.");
 
 export function Agents({ status, onStatus }: { status: SettingsStatus; onStatus: (s: SettingsStatus) => void }) {
   const [name, setName] = useState("");
@@ -141,6 +140,18 @@ export function Agents({ status, onStatus }: { status: SettingsStatus; onStatus:
       return res.apiKeys;
     });
 
+  const disconnect = async (id: string) => {
+    setBusy(id);
+    setError(null);
+    try {
+      onStatus({ ...status, apps: (await api<{ apps: SettingsStatus["apps"] }>(`/apps/${id}`, "DELETE")).apps });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't work.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-[18px]">
       <section aria-label="MCP server" className={`${card} p-5`}>
@@ -153,11 +164,37 @@ export function Agents({ status, onStatus }: { status: SettingsStatus; onStatus:
         <div className="mt-4 space-y-5">
           <CopyField label="MCP server URL" value={url} />
 
+          {status.apps.length > 0 && (
+            <div>
+              <div className={`${label} flex items-center gap-0.5`}>
+                Connected apps
+                <InfoTip label="Connected apps" width={280}>
+                  Apps someone signed in from. Each acts as this workspace until you disconnect it, which works at once.
+                </InfoTip>
+              </div>
+              <ul className="mt-2 divide-y divide-border">
+                {status.apps.map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-small font-semibold">{a.name}</div>
+                      <div className="mt-0.5 truncate text-caption font-medium">
+                        {a.by} · {dateFmt.format(new Date(a.connectedAt))}
+                      </div>
+                    </div>
+                    <button type="button" disabled={!!busy} onClick={() => void disconnect(a.id)} className={btnDanger}>
+                      {busy === a.id ? "Disconnecting…" : "Disconnect"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div>
             <div className={`${label} flex items-center gap-0.5`}>
               API keys
               <InfoTip label="API keys" width={300}>
-                An agent proves who it is with a key. Give each agent its own, so you can revoke one without touching the others. A key opens the MCP server and the clients API, never this dashboard. Only a fingerprint of it is stored, so it is shown once: copy it when you create it.
+                For agents that can&apos;t sign in. Give each agent its own, so you can revoke one without touching the others. A key opens the MCP server and the clients API, never this dashboard. Only a fingerprint of it is stored, so it is shown once: copy it when you create it.
               </InfoTip>
             </div>
 

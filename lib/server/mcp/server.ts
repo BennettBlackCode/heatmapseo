@@ -115,15 +115,15 @@ const instructions = (plans: boolean, domains: boolean) => [
 ].join("\n");
 
 /** What a call without a key is told. The route answers such calls with a 401 before they get here (KEYLESS_METHODS). */
-export const KEY_NEEDED = "A valid HeatmapSEO API key is required to call tools. Create one in Settings → API keys and send it as: Authorization: Bearer <key>";
+export const KEY_NEEDED = "Sign in to HeatmapSEO to call tools, or send an API key (Settings → API keys) as: Authorization: Bearer <key>";
 
-/** `ctx`: the workspace the caller's key opened. Null for a caller with no key, who may list the tools but not call one. */
-function register(server: McpServer, t: McpTool, ctx: AgentCtx | null) {
+/** `ctx`: the workspace the caller's key or sign-in opened. Null for a caller who may list the tools but not call one: `refusal` says why. */
+function register(server: McpServer, t: McpTool, ctx: AgentCtx | null, refusal: string) {
   server.registerTool(
     t.name,
     { title: t.title, description: t.selfhostDescription && !plansOn() ? t.selfhostDescription : t.description, inputSchema: z.object(t.shape), annotations: t.annotations },
     async (args) => {
-      if (!ctx) return { isError: true, content: [{ type: "text" as const, text: KEY_NEEDED }] };
+      if (!ctx) return { isError: true, content: [{ type: "text" as const, text: refusal }] };
       try {
         const out = await t.handler(args, ctx);
         if (typeof out === "string") return { content: [{ type: "text" as const, text: out }] };
@@ -164,14 +164,14 @@ export function keylessRequest(body: unknown): boolean {
 /**
  * A handler for one MCP request. `ctx` is what the caller's API key was checked against. Null for a caller with no
  * key (KEYLESS_METHODS only): the same server and tool list, with no workspace behind it and nothing read from the
- * database.
+ * database. Null with a `refusal` for someone signed in whose plan has no agents: each tool call answers with it.
  */
-export function mcpHandler(ctx: AgentCtx | null) {
+export function mcpHandler(ctx: AgentCtx | null, refusal = KEY_NEEDED) {
   return createMcpHandler(
     () => {
       const domains = saasReady(saasEnv());
       const server = new McpServer(SERVER_INFO, { instructions: instructions(plansOn(), domains), jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
-      for (const t of agentTools(domains)) register(server, t, ctx);
+      for (const t of agentTools(domains)) register(server, t, ctx, refusal);
       return server;
     },
     { responseMode: "json", onerror: (e) => console.warn("[mcp]", e.message) },

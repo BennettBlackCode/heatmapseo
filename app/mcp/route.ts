@@ -1,10 +1,11 @@
 import { keyFromRequest, verifyApiKey } from "@/lib/server/api-keys";
 import { getSettingsDb } from "@/lib/server/app-settings";
+import { accessTokenFromRequest, appOrigin, mcpResource, verifyAccessToken } from "@/lib/server/oauth";
 import { can, lockedMessage } from "@/lib/server/entitlements";
 import { carriesCredentials, MCP_CORS, mcpUnauthorized } from "@/lib/server/gate";
 import { keylessRequest, mcpHandler } from "@/lib/server/mcp/server";
 import { isDemo } from "@/lib/server/tenant";
-import { keyWorkspace } from "@/lib/server/workspace";
+import { appEnv, keyWorkspace } from "@/lib/server/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ const KEYLESS_BODY_MAX = 64 * 1024;
 /**
  * The MCP endpoint (Streamable HTTP), for AI agents.
  *
- * Access is by API key: `Authorization: Bearer hs_…` (or the older ol_…),
+ * Access is by OAuth (`Bearer hso_…`, from signing in: lib/server/oauth.ts), or by API key: `Authorization: Bearer hs_…` (or the older ol_…),
  * or `?key=…` for clients that can't send a header. Keys are made in a
  * workspace's Settings → API keys and looked up here by their SHA-256; every call
  * then acts as that workspace, with its keys, its spend cap and its data. No
@@ -26,18 +27,32 @@ const KEYLESS_BODY_MAX = 64 * 1024;
  */
 async function serve(request: Request) {
   const key = keyFromRequest(request);
-  if (!key) return keyless(request);
+  const token = key ? null : accessTokenFromRequest(request);
+  if (!key && !token) return keyless(request);
   const db = await getSettingsDb();
   if (!db) return Response.json({ jsonrpc: "2.0", error: { code: -32002, message: "HeatmapSEO's MCP endpoint needs server storage: a D1 database with its migrations applied." }, id: null }, { status: 503, headers: MCP_CORS });
-  const owner = await verifyApiKey(db, key);
-  if (!owner) return mcpUnauthorized("This API key is not valid. It may have been revoked: create a new one in HeatmapSEO's Settings → API keys.");
-  const ws = await keyWorkspace(db, owner.orgId);
-  if (!ws) return mcpUnauthorized("This API key's workspace no longer exists.");
-  if (!can(ws.plan, "agents")) return mcpUnauthorized(lockedMessage("agents"));
+  // A client that sent a key is told about the key, not to sign in.
+  let caller: { id: string; orgId: string };
+  if (token) {
+    const grant = await verifyAccessToken(db, token, mcpResource(appOrigin(appEnv().BETTER_AUTH_URL, request.url)));
+    if (!grant) return mcpUnauthorized(request, "This sign-in has ended. Connect HeatmapSEO again.");
+    caller = { id: grant.clientId, orgId: grant.orgId };
+  } else {
+    const owner = await verifyApiKey(db, key);
+    if (!owner) return mcpUnauthorized(null, "This API key is not valid. It may have been revoked: create a new one in HeatmapSEO's Settings → API keys.");
+    caller = owner;
+  }
+  const ws = await keyWorkspace(db, caller.orgId);
+  if (!ws) return mcpUnauthorized(token ? request : null, "This workspace no longer exists.");
+  if (!can(ws.plan, "agents")) {
+    // Signing in again wouldn't help, and a 401 asks for exactly that. The tools say what would.
+    if (token) return finish(await mcpHandler(null, lockedMessage("agents")).fetch(request));
+    return mcpUnauthorized(null, lockedMessage("agents"));
+  }
 
   const demo = isDemo(ws.creds);
   const handler = mcpHandler({ db, origin: new URL(request.url).origin, demo, dataforseo: ws.creds.dataforseo, org: ws.id, payer: { id: ws.id, plan: ws.plan, creds: ws.creds }, creds: ws.creds, keys: ws.keys });
-  return finish(await handler.fetch(request, { authInfo: { token: "", clientId: owner.id, scopes: [] } }));
+  return finish(await handler.fetch(request, { authInfo: { token: "", clientId: caller.id, scopes: [] } }));
 }
 
 /**
@@ -47,16 +62,16 @@ async function serve(request: Request) {
  * with WWW-Authenticate that tells the client to send a key.
  */
 async function keyless(request: Request) {
-  if (request.method !== "POST" || carriesCredentials(request)) return mcpUnauthorized();
+  if (request.method !== "POST" || carriesCredentials(request)) return mcpUnauthorized(request);
   const text = await request.text().catch(() => "");
-  if (text.length > KEYLESS_BODY_MAX) return mcpUnauthorized();
+  if (text.length > KEYLESS_BODY_MAX) return mcpUnauthorized(request);
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return mcpUnauthorized();
+    return mcpUnauthorized(request);
   }
-  if (!keylessRequest(body)) return mcpUnauthorized();
+  if (!keylessRequest(body)) return mcpUnauthorized(request);
   const headers = new Headers(request.headers);
   headers.delete("Content-Length");
   return finish(await mcpHandler(null).fetch(new Request(request.url, { method: "POST", headers, body: text })));

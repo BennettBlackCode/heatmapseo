@@ -9,6 +9,8 @@
  *               invite people by email, up to the plan's seats, and pending
  *               invitations hold a seat. Users can't make extra workspaces:
  *               each one would come with its own free scans.
+ *   MCP sign-in Better Auth's OAuth provider plugin, so Claude and ChatGPT can
+ *               connect without an API key (./oauth.ts, and /connect for consent)
  *
  * Built once per isolate per database binding. The base URL is BETTER_AUTH_URL,
  * and requests on its host, the workers.dev host or localhost are accepted too,
@@ -16,13 +18,15 @@
  *
  * No Next.js imports: tests build it against an in-memory database.
  */
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { organization } from "better-auth/plugins/organization";
 import type { D1 } from "./d1";
 import { brandOf, emailSender, invitation, resetPassword, verifyEmail, type EmailEnv } from "./email";
 import { rulesFor, seatRefusal } from "./entitlements";
-import { orgPlan, seatsInUse } from "./tenant";
+import { appOrigin, disconnectUser, hashToken, mcpResource, OAUTH_SCOPES, REFRESH_PREFIX, TOKEN_PREFIX } from "./oauth";
+import { ensureWorkspace, orgPlan, roleIn, seatsInUse } from "./tenant";
 import { siteOrigins } from "./site-origins";
 
 export interface AuthEnv extends EmailEnv {
@@ -47,6 +51,25 @@ function hostOf(url: string | undefined) {
   }
 }
 
+/**
+ * The workspace an app would be connected to, and whether this person may connect it: the one they have open,
+ * or their first. Owners and admins only, as with API keys.
+ */
+export async function connectTarget(db: D1, user: { id: string; name?: string | null; email: string }, activeOrgId: string | null | undefined): Promise<{ orgId: string; allowed: boolean }> {
+  let orgId = activeOrgId ?? null;
+  let role = orgId ? await roleIn(db, user.id, orgId) : null;
+  if (!orgId || !role) {
+    orgId = await ensureWorkspace(db, user);
+    role = await roleIn(db, user.id, orgId);
+  }
+  return { orgId, allowed: role === "owner" || role === "admin" };
+}
+
+const activeOrg = (session: object) => (session as { activeOrganizationId?: string | null }).activeOrganizationId;
+
+/** The provider's own client management. Apps register themselves and are managed in Settings, so none of it is served. */
+const UNUSED_OAUTH = ["create-client", "get-client", "public-client", "public-client-prelogin", "get-clients", "update-client", "client/rotate-secret", "client/rotate-keys", "delete-client", "get-consent", "get-consents", "update-consent", "delete-consent", "userinfo", "introspect", "end-session", "end-session/confirm"].map((p) => `/oauth2/${p}`);
+
 export function authOptions(db: D1, env: AuthEnv) {
   const mail = emailSender(env);
   const brand = brandOf(env);
@@ -62,6 +85,7 @@ export function authOptions(db: D1, env: AuthEnv) {
     secret: secret || "heatmapseo-dev-secret-change-me-0123456789abcdef",
     baseURL: { allowedHosts, fallback: base, protocol: "auto" as const },
     // The marketing site signs out from its header (lib/server/site-cors.ts).
+    disabledPaths: UNUSED_OAUTH,
     trustedOrigins: [...(base ? [base] : []), ...siteOrigins(env.SITE_ORIGINS)],
     emailAndPassword: {
       enabled: true,
@@ -70,6 +94,8 @@ export function authOptions(db: D1, env: AuthEnv) {
       maxPasswordLength: 128,
       resetPasswordTokenExpiresIn: 3600,
       revokeSessionsOnPasswordReset: true,
+      // Someone resetting a password may be locking an intruder out, so the apps they connected go too.
+      onPasswordReset: async ({ user }: { user: { id: string } }) => disconnectUser(db, user.id),
       sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
         await mail.send(resetPassword(user.email, url, brand));
       },
@@ -91,6 +117,36 @@ export function authOptions(db: D1, env: AuthEnv) {
     // Rate limits are kept per address with it, and sessions record it. Without it every visitor shares one bucket.
     advanced: { cookiePrefix: "heatmapseo", ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     plugins: [
+      oauthProvider({
+        loginPage: "/sign-in",
+        consentPage: "/connect",
+        scopes: [...OAUTH_SCOPES],
+        grantTypes: ["authorization_code", "refresh_token"],
+        // Opaque tokens, looked up on every call (verifyAccessToken), so disconnecting an app works at once.
+        disableJwtPlugin: true,
+        storeTokens: { hash: hashToken },
+        prefix: { opaqueAccessToken: TOKEN_PREFIX, refreshToken: REFRESH_PREFIX },
+        // Claude may send the same refresh twice when two chats wake together.
+        refreshTokenReuseInterval: 30,
+        // Any MCP client may register itself (RFC 7591). That gives it nothing: a person still has to sign in and agree.
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        resources: [mcpResource(appOrigin(base, "http://localhost:3000"))],
+        enforcePerClientResources: false,
+        // The plugin's defaults are per address, and everyone using Claude or ChatGPT comes from a few of them.
+        rateLimit: { token: { window: 60, max: 600 }, register: { window: 60, max: 60 } },
+        postLogin: {
+          page: "/connect",
+          // Someone who may not connect this workspace is told so there. Everyone else goes on to consent.
+          shouldRedirect: async ({ user, session }) => !(await connectTarget(db, user, activeOrg(session))).allowed,
+          consentReferenceId: async ({ user, session }) => {
+            const target = await connectTarget(db, user, activeOrg(session));
+            if (!target.allowed) throw new APIError("FORBIDDEN", { message: "Only the workspace's owner or an admin can connect an app." });
+            return target.orgId;
+          },
+        },
+      }),
       organization({
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,
