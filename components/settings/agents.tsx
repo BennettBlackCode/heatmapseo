@@ -65,7 +65,7 @@ function Connect({ url, apiKey }: { url: string; apiKey: string }) {
 
       <div className="mt-4 space-y-4">
         {client === "claude" && (
-          <Row name="Server URL" tip="In claude.ai or the Claude desktop app: Customize → Connectors → Add → Add custom connector. Name it HeatmapSEO, paste this address, then choose Connect and sign in.">
+          <Row name="Server URL" tip="In claude.ai or the Claude desktop app: Customize → Connectors → Add → Add custom connector. Paste this address and name it HeatmapSEO. Set Sign-in method to OAuth and OAuth client to Automatic registration (DCR), even if Claude suggests No sign-in. Then choose Connect and sign in.">
             <CopyField label="Server URL" value={url} />
           </Row>
         )}
