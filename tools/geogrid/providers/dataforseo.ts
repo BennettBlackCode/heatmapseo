@@ -129,6 +129,9 @@ function serpTask(keyword: string, pt: LatLng, zoom: number, depth: number, opts
     location_coordinate: `${coord(pt.lat)},${coord(pt.lng)},${z}z`,
     language_code: opts.language ?? "en",
     device: opts.device === "mobile" ? "mobile" : "desktop",
+    // Maps defaults to "Search this area". At 14z the narrow mobile viewport
+    // can exclude a business just one grid column away. Search from the pin.
+    ...(opts.source === "pack" ? {} : { search_this_area: false }),
     depth,
   };
 }

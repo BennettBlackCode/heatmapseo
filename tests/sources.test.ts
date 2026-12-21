@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PostedPoint, QueuedPoint, RankQueue } from "../tools/geogrid/providers/dataforseo";
+import { createDataForSeoProvider, createDataForSeoQueue, type PostedPoint, type QueuedPoint, type RankQueue } from "../tools/geogrid/providers/dataforseo";
 import { activePoints, computeMetrics, depthFor, estimateCost, estimateRun, serpsPerPoint } from "../tools/geogrid/grid";
 import { mockRank } from "../tools/geogrid/providers/mock";
 import { deviceOf, mergeResults, newScan, parseSources, sourceOf, toSummary, fromSummary } from "../tools/geogrid/scan";
@@ -71,6 +71,31 @@ test("the demo gives Maps, Local Pack and mobile their own rankings", () => {
   assert.notDeepEqual(run("maps"), run("pack"));
   assert.notDeepEqual(run("maps"), run("maps", "mobile"));
   assert.deepEqual(run("pack"), run("pack"));
+});
+
+test("live and queued Maps searches use the pin location without restricting listings to the phone screen", async (t) => {
+  const sent = new Map<string, Record<string, unknown>>();
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const [task] = JSON.parse(String(init.body));
+    sent.set(new URL(url).pathname, task);
+    return Response.json({ status_code: 20000, tasks: [{ id: "test", status_code: url.endsWith("/task_post") ? 20100 : 20000 }] });
+  });
+  const live = createDataForSeoProvider("test", "test");
+  const queue = createDataForSeoQueue("test", "test");
+  const point = { i: 0, lat: 30.27, lng: -97.74 };
+  for (const source of ["maps", "pack"] as const) {
+    const opts = { keyword: "plumber", depth: depthFor(source, 20), zoom: 14, device: "mobile" as const };
+    await live.rank({ business: BUSINESS, points: [point], ...opts, source });
+    await queue.post([{ ...point, ...opts, tag: "pin0" }], source);
+  }
+  for (const action of ["live/advanced", "task_post"]) {
+    const maps = sent.get(`/v3/serp/google/maps/${action}`)!;
+    const pack = sent.get(`/v3/serp/google/local_finder/${action}`)!;
+    assert.equal(maps.location_coordinate, "30.27,-97.74,14z");
+    assert.equal(maps.device, "mobile");
+    assert.equal(maps.search_this_area, false, action);
+    assert.ok(!("search_this_area" in pack), action);
+  }
 });
 
 test("a Local Pack scan is posted to and collected from the Local Finder endpoint", async () => {
