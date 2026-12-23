@@ -290,6 +290,7 @@ export type ScanClaim = { key: ScanKey; allowance: Allowance } | { refusal: stri
  * Pick the key a run of `units` included scans goes on, and take them: the
  * plan's included scans on the platform's key while they last, then the
  * workspace's own key (not counted). A refusal when neither can take it.
+ * A self-host has no allowance. Use its workspace key if set, just like resolveCreds.
  * Grids bigger than the platform's limit skip straight to the own key.
  * Grid size and repeats are checked before this (scanRefusal with units 0).
  */
@@ -299,7 +300,7 @@ export async function claimScan(db: D1, orgId: string, plan: Plan, keys: ScanKey
     if (keys.own) return { key: "own", allowance: { kind: "none" } };
     return { refusal: scanRefusal(plan, { gridSize, units, used: 0, now }) ?? "That grid is too big for this plan." };
   }
-  if (keys.platform) {
+  if (keys.platform && !(plan === "selfhost" && keys.own)) {
     const a = allowance(plan, true);
     if (await takeAllowance(db, orgId, a, units, now)) return { key: "platform", allowance: a };
   }

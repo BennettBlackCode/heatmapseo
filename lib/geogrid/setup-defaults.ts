@@ -6,6 +6,16 @@ import { distanceKm } from "../../tools/geogrid/grid";
 import { DEPTHS } from "../../tools/geogrid/providers/provider";
 import { sourceOf } from "../../tools/geogrid/scan";
 import type { Business, GridSpec, Scan } from "../../tools/geogrid/types";
+import type { WorkspaceView } from "../server/workspace";
+
+/** Self-hosts have no allowance. Hosted runs default to Instant when the whole run fits the plan. */
+export function scanSetup(ws: Pick<WorkspaceView, "plan" | "scansLeft" | "month" | "platformMaxGrid" | "ownKey"> | null, gridSize: number, units: number) {
+  if (ws?.plan === "selfhost") return { left: null, included: false, over: false, defaultSpeed: "live" } as const;
+  const left = ws?.month ? Math.max(0, ws.month.included - ws.month.used) : (ws?.scansLeft ?? null);
+  const included = !!ws && left !== null && gridSize <= ws.platformMaxGrid && units <= left;
+  const over = left !== null && !included && !ws?.ownKey;
+  return { left, included, over, defaultSpeed: included ? "live" : "queued" } as const;
+}
 
 /** A grid in setup. A null centre follows the business. */
 export type SetupGrid = Omit<GridSpec, "center"> & { center: GridSpec["center"] | null };

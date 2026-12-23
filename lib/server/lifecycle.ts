@@ -10,7 +10,7 @@
  *     payment failed   invoice.payment_failed
  *     cancelled        customer.subscription.deleted
  *     free used up     a Free workspace has used its 3 scans
- *     running low/out  240 / 300 of the month's included scans used, without an own key
+ *     running low/out  80 / 100 of the month's included scans used, without an own key
  *     tips             a short series for new Free accounts (days 2–16), one a day at
  *                      most, each with a link to turn them off. EMAIL_TIPS=off stops them.
  *

@@ -85,11 +85,11 @@ test("Pro running low or out, but not with its own key", async () => {
   const now = Date.UTC(2026, 11, 20, 15);
   const db = memoryDb();
   await addOwner(db, "busy", "2026-11-01T00:00:00.000Z", "pro");
-  await db.prepare("UPDATE organization SET units_month = '2026-12', units_used = 250 WHERE id = 'o-busy'").run();
+  await db.prepare("UPDATE organization SET units_month = '2026-12', units_used = 80 WHERE id = 'o-busy'").run();
   const { env, sent } = fakeEnv({ ...HOSTED, DATAFORSEO_LOGIN: "p", DATAFORSEO_PASSWORD: "p" });
   assert.deepEqual((await runEmails(db, env, now)).sent, ["low:o-busy:2026-12:busy"]);
-  assert.match(sent[0].subject, /50 scans left this month/);
-  await db.prepare("UPDATE organization SET units_used = 300 WHERE id = 'o-busy'").run();
+  assert.match(sent[0].subject, /20 scans left this month/);
+  await db.prepare("UPDATE organization SET units_used = 100 WHERE id = 'o-busy'").run();
   assert.deepEqual((await runEmails(db, env, now)).sent, ["out:o-busy:2026-12:busy"]);
   assert.deepEqual((await runEmails(db, env, now)).sent, [], "once a month");
 });

@@ -44,6 +44,8 @@ export interface RunOptions {
   schedule: Schedule;
   /** "queued": the server runs it at the lower price, page open or not. "live": this browser runs it now. */
   mode?: "live" | "queued";
+  /** Setup quoted included scans. Never silently switch to the workspace's own paid key. */
+  included?: boolean;
   /** Google Maps, the 3-pack on Google Search, or both (one scan of each per keyword). Default Maps. */
   sources?: ScanSource[];
   device?: Device;
@@ -56,37 +58,41 @@ export interface RunOptions {
  * results page can never lose a brand-new scan (even on a full page load).
  */
 export async function startRun(opts: RunOptions): Promise<Scan[]> {
-  const runId = shortId();
-  const createdAt = new Date().toISOString();
   // The rule's date and time mean this device's zone; the server needs to be told which.
   const rule = typeof opts.schedule === "object" ? { ...opts.schedule, tz: localTimeZone() } : null;
   const sources: ScanSource[] = opts.sources?.length ? opts.sources : ["maps"];
   const device: Device = "mobile"; // every scan reads mobile results
   /** One repeat rule per keyword covers every source; its first run is the keyword's first scan. */
-  const firstPerKeyword = (scans: Scan[]) => opts.keywords.map((k) => scans.find((s) => s.keyword === k)).filter((s): s is Scan => !!s);
-  if (opts.mode === "queued") {
+  const firstPerKeyword = (scans: Scan[]) => scans.filter((s) => s.source === sources[0]);
+  const mode = opts.mode ?? "live";
+  const config = await getConfig();
+  let scans: Scan[];
+  if (mode === "queued" || (config.storage === "d1" && opts.provider !== "mock")) {
     const res = await fetch("/api/geogrid/scans", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ business: opts.business, keywords: opts.keywords, grid: opts.grid, depth: opts.depth, schedule: rule ?? opts.schedule, sources, device }),
+      body: JSON.stringify({ business: opts.business, keywords: opts.keywords, grid: opts.grid, depth: opts.depth, schedule: rule ?? opts.schedule, sources, device, mode, included: opts.included }),
     });
     const json = (await res.json().catch(() => ({}))) as { scans?: Scan[]; error?: string };
     if (!res.ok || !json.scans?.length) throw new Error(json.error || `Couldn't start the scan (${res.status})`);
-    // Already stored on the server: show them here without writing them back.
-    json.scans.forEach((s) => scanStore.setLive(s));
-    if (rule) await Promise.all(firstPerKeyword(json.scans).map((s) => scheduleStore.create({ business: s.business, keyword: s.keyword, grid: s.grid, depth: s.depth, zoom: s.zoom, rule, scanId: s.id, sources, device }).catch((e) => console.warn("[schedule]", e))));
-    return json.scans;
+    // Both speeds reserve the whole run before any point is paid for.
+    scans = json.scans;
+    scans.forEach((s) => scanStore.setLive(s));
+  } else {
+    // Demo data and browser-only storage have no allowance to claim.
+    const runId = shortId();
+    const createdAt = new Date().toISOString();
+    scans = opts.keywords.flatMap((keyword) =>
+      sources.map((source) => newScan({ id: shortId(), runId, business: opts.business, keyword, grid: opts.grid, depth: depthFor(source, opts.depth), zoom: DEFAULT_ZOOM, provider: opts.provider, source, device, schedule: rule ?? opts.schedule, createdAt })),
+    );
+    for (const s of scans) await scanStore.create(s);
   }
-  const scans = opts.keywords.flatMap((keyword) =>
-    sources.map((source) => newScan({ id: shortId(), runId, business: opts.business, keyword, grid: opts.grid, depth: depthFor(source, opts.depth), zoom: DEFAULT_ZOOM, provider: opts.provider, source, device, schedule: rule ?? opts.schedule, createdAt })),
-  );
-  // Stored before anything is paid for: the server counts a new scan against the plan's allowance here, and may refuse it.
-  for (const s of scans) await scanStore.create(s);
-  scans.forEach((s) => running.add(s.id));
+  if (mode === "live") scans.forEach((s) => running.add(s.id));
   // This scan is the first run. The server makes the later ones.
-  if (rule && (await getConfig()).repeat) {
+  if (rule && config.repeat) {
     await Promise.all(firstPerKeyword(scans).map((s) => scheduleStore.create({ business: s.business, keyword: s.keyword, grid: s.grid, depth: s.depth, zoom: s.zoom, rule, scanId: s.id, sources, device }).catch((e) => console.warn("[schedule]", e))));
   }
+  if (mode === "queued") return scans;
   void (async () => {
     for (const s of scans) await fill(s.id);
   })();

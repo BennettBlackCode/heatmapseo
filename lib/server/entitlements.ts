@@ -6,8 +6,8 @@
  *             to 9×9; no repeating scans; one seat; share links carry a
  *             "Made with HeatmapSEO" badge; every other tool shows an upgrade
  *             prompt.
- *   pro       $39 a month, the one plan checkout sells. Every tool, white
- *             label, up to 5 seats, repeating scans. 300 scans a month on the
+ *   pro       $29 a month, the one plan checkout sells. Every tool, white
+ *             label, up to 5 seats, repeating scans. 100 scans a month on the
  *             platform's key with grids up to 9×9; then unlimited (fair use)
  *             on the workspace's own DataForSEO key once one is connected,
  *             with grids up to 21×21.
@@ -20,11 +20,11 @@
  *             DataForSEO key, and nothing counted. Never stored or sold. Only
  *             a workspace's own monthly spend cap still applies.
  *
- * Included scans are counted in 9×9 scans (SCAN_POINTS points). They reset at
- * the start of each calendar month (UTC) and don't roll over. Standard scans
- * use them first; once they're used, or for a grid bigger than 9×9, a
- * workspace with its own key runs on that key, uncounted (tenant.ts
- * claimScan). Instant scans cost about 3× and run on the own key only.
+ * Instant and Standard each use one scan per keyword and source up to 9×9.
+ * The initial scan defaults to Instant on the plan. Scheduled repeats use
+ * Standard. Both spend included scans first, then run on the workspace's
+ * own key, as do larger grids (tenant.ts claimScan). Only the monthly
+ * allowance resets, at the start of each calendar month (UTC).
  *
  * A hidden monthly ceiling on platform spend stops any workspace on the
  * platform's key from running up its bill through lookups or retried points.
@@ -55,7 +55,7 @@ export type Feature = "geogrid" | "schedules" | "gbp-audit" | "ai-visibility" | 
 
 export interface PlanRules {
   name: string;
-  /** "$39/mo", or null for plans checkout doesn't sell. */
+  /** "$29/mo", or null for plans checkout doesn't sell. */
   price: string | null;
   /** Members, counting pending invitations. */
   seats: number;
@@ -83,7 +83,7 @@ export interface PlanRules {
 const PRO: Omit<PlanRules, "name" | "price"> = {
   seats: 5,
   scans: Infinity,
-  included: 300,
+  included: 100,
   maxGrid: 9,
   ownKeyMaxGrid: 21,
   schedules: 100,
@@ -94,9 +94,12 @@ const PRO: Omit<PlanRules, "name" | "price"> = {
   features: ["geogrid", "schedules", "gbp-audit", "ai-visibility", "citations", "reviews", "prospects", "agents", "branding", "team", "own-keys"],
 };
 
+export const PRO_MONTHLY_USD = 29;
+export const PRO_SCANS = PRO.included;
+
 export const RULES: Record<Plan, PlanRules> = {
   free: { name: "Free", price: null, seats: 1, scans: 3, included: 0, maxGrid: 9, ownKeyMaxGrid: 9, schedules: 0, badge: true, platformKey: true, ownKey: false, platformCapUsd: 1, features: ["geogrid"] },
-  pro: { name: "Pro", price: "$39/mo", ...PRO },
+  pro: { name: "Pro", price: `$${PRO_MONTHLY_USD}/mo`, ...PRO },
   lifetime: { name: "Lifetime", price: null, ...PRO },
   selfhost: { ...PRO, name: "Self-hosted", price: null, seats: Infinity, included: 0, maxGrid: 21, schedules: Infinity, platformCapUsd: null },
 };
@@ -117,14 +120,6 @@ export const maxGridFor = (plan: Plan, ownKey: boolean) => {
   const r = rulesFor(plan);
   return ownKey && r.ownKey ? r.ownKeyMaxGrid : r.maxGrid;
 };
-
-/**
- * Instant scans cost about 3× Standard, so on a plan they only run on a workspace's own key.
- * A self-host's key is its own money, so there they run on it too.
- */
-export const instantAllowed = (plan: Plan, ownKey: boolean) => ownKey || plan === "selfhost";
-
-export const INSTANT_NEEDS_OWN_KEY = "Instant scans run on your own DataForSEO key. Pick Standard: it uses your plan's included scans, and results arrive in a few minutes.";
 
 /** Points in one counted scan: a 9×9 grid. */
 export const SCAN_POINTS = 81;
@@ -224,8 +219,8 @@ export function scanRefusal(plan: Plan, ask: ScanAsk): string | null {
   const left = Math.max(0, a.max - ask.used);
   if (a.kind === "lifetime") {
     return left
-      ? `${plural(left, "free scan")} left, and this makes ${ask.units}. Pick fewer keywords, or upgrade to Pro for ${PRO_PRICE} for 300 scans a month.`
-      : `You've used your ${a.max} free scans. Upgrade to Pro for ${PRO_PRICE} for 300 scans a month.`;
+      ? `${plural(left, "free scan")} left, and this makes ${ask.units}. Pick fewer keywords, or upgrade to Pro for ${PRO_PRICE} for ${PRO_SCANS} scans a month.`
+      : `You've used your ${a.max} free scans. Upgrade to Pro for ${PRO_PRICE} for ${PRO_SCANS} scans a month.`;
   }
   const resets = `They start again on ${resetsOn(ask.now)}.`;
   const way = "Connect your own DataForSEO key in Settings for unlimited scans.";

@@ -29,7 +29,7 @@
 - **Geo-grid heatmaps.** Runs the same Google Maps search from every point on a grid (up to 21×21) and maps the rank at each one. The grid centres on the business, or on any town, ZIP code or address you type, and you can switch single points off.
 - **The Google Search 3-pack.** A scan can also check the 3-pack, the map box on Google Search, which Google ranks a little differently from the Maps app. It reads the top 10 there for the same price as a Maps point.
 - **Compare.** Put two dates or a competitor side by side, or swipe between them.
-- **Repeating scans.** Weekly, monthly or custom schedules, with a monthly spend cap.
+- **Repeating scans.** Run the first scan in Instant mode, then repeat weekly, monthly or on a custom schedule. Repeats use Standard in the background. You can set a monthly spend cap.
 - **More local SEO tools.** GBP audit against competitors, citation checker, review tracking, AI visibility and prospect reports.
 - **Sharing.** Public share links with the workspace's logo and colors. Workspaces have team seats.
 - **Heatmap images.** Every scan has a PNG of its heatmap, with the business, keyword, numbers and branding, at `/share/<token>/heatmap.png` for anyone with the link and at `/api/geogrid/scans/<id>/heatmap.png` for the workspace. It's also the share link's preview image in chats and social posts.
@@ -77,6 +77,8 @@ Open http://localhost:3000 and sign up. Under `pnpm dev` no email is sent: the v
 
 Your local install works like a self-host: it has no plans, so every workspace has every tool with no scan limits. (`.dev.vars.example` sets `HEATMAPSEO_HOSTED=false`, which turns off the hosted app's marker in `wrangler.jsonc`.)
 
+On a self-host, new scans default to Instant. Keep the tab open to watch results arrive, or choose Standard to run in the background at a lower cost. Scheduled repeats always use Standard. DataForSEO bills the key saved in the workspace's Settings, or the install's key if the workspace hasn't saved one.
+
 To force demo data even when a DataForSEO key is set, add `HEATMAPSEO_PROVIDER=mock` to `.dev.vars`.
 
 Checks:
@@ -98,7 +100,7 @@ Local values go in `.dev.vars`. In production, plain vars go under `vars` in the
 | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | No | The install's key, which every workspace's scans run on until it saves its own. On the hosted app it runs Free scans and Pro's included scans. Empty means demo data. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Turns on "Continue with Google". |
 | `GOOGLE_PLACES_API_KEY` | No | Autocomplete in the business picker. |
-| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO`, `STRIPE_WEBHOOK_SECRET` | No | Billing for Pro. Any paying subscription counts as Pro. The webhook is `/api/billing/webhook`. Without the first two there are no plans. |
+| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO`, `STRIPE_WEBHOOK_SECRET` | No | Billing for Pro. The key needs Prices read access. Checkout uses the configured monthly USD price when it matches the plan, otherwise it uses the same product with the plan’s current inline price. Any paying subscription counts as Pro. The webhook is `/api/billing/webhook`. Without the first two there are no plans. |
 | `STRIPE_PRICE_PORTAL_DOMAIN` | No | The custom portal domain add-on's monthly price. |
 | `CF_SAAS_TOKEN`, `CF_SAAS_ZONE_ID`, `CF_SAAS_CNAME_TARGET`, `CF_SAAS_WORKER` | No | Custom domains for client portals, through Cloudflare for SaaS on your zone. |
 | `CHATWOOT_URL`, `CHATWOOT_WEBSITE_TOKEN`, `CHATWOOT_HMAC_TOKEN` | No | A support chat bubble for signed-in users, from a Chatwoot website inbox with identity validation on. |
@@ -127,7 +129,7 @@ Which emails go out, and when (`lib/server/lifecycle.ts`, run by the cron every 
 | Welcome | Once the address is confirmed | All |
 | Weekly portfolio update | Each person's chosen day (Settings → Emails), around 8am their time; on by default, only when there's something to report | All |
 | Pro started, payment failed, cancelled | Stripe's events | With billing |
-| Free scans used up, running low (240 of 300), out of scans | As it happens, once a month | With billing |
+| Free scans used up, running low (80 of 100), out of scans | As it happens, once a month | With billing |
 | Getting-started tips | Days 2–16 for new Free accounts, one a day at most, with an unsubscribe link | With billing |
 
 Each send is recorded in `email_sends`, so nothing goes out twice.
@@ -155,9 +157,9 @@ Plans apply on the hosted app, which `wrangler.jsonc` marks with `HEATMAPSEO_HOS
 
 The rules live in `lib/server/entitlements.ts` and are enforced on the server.
 
-| | Free | Pro ($39/mo) |
+| | Free | Pro ($29/mo) |
 |---|---|---|
-| Scans on the platform's key | 3 in total | 300 a month |
+| Scans on the platform's key | 3 in total | 100 a month |
 | On the workspace's own key | – | Unlimited (fair use) |
 | Grid | up to 9×9 | up to 9×9, or 21×21 on its own key |
 | Repeating scans | none | up to 100 active |
@@ -165,7 +167,7 @@ The rules live in `lib/server/entitlements.ts` and are enforced on the server.
 | Team | 1 seat | 5 seats |
 | Share links | "Made with HeatmapSEO" badge | the workspace's branding |
 
-Included scans count as 9×9 grids, reset on the 1st of each month (UTC) and don't roll over. Grids bigger than 9×9 run on the workspace's own key, uncounted. A hidden monthly ceiling on platform spend backs them up. `lifetime` has Pro's rules and is granted by hand; workspaces stored as `starter` or `agency` (the plans before Pro) read as Pro. On the hosted app, admins set plans at `/admin` or with this script, which a self-host doesn't need:
+In the app, free and included scans default to Instant. Keep the tab open while results arrive, or choose Standard to run in the background. Scheduled repeats always use Standard. Both speeds count one scan per keyword and source up to 9×9. The paid allowance resets on the 1st of each month (UTC). Unused scans don't roll over. Grids bigger than 9×9 run on the workspace's own key, uncounted. A hidden monthly ceiling on platform spend backs them up. `lifetime` has Pro's rules and is granted by hand; workspaces stored as `starter` or `agency` (the plans before Pro) read as Pro. On the hosted app, admins set plans at `/admin` or with this script, which a self-host doesn't need:
 
 ```bash
 scripts/set-plan.sh <owner-email> <free|pro|lifetime> [--local|--remote]

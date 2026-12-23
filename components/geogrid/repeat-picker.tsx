@@ -27,8 +27,8 @@ export function RepeatPicker({ value: rule, onChange, available = true }: { valu
           Repeat
           <InfoTip label="repeating scans">
             {available
-              ? "This scan runs now. Later runs happen on the server at the time you set, even with this page closed, and their results arrive a few minutes after. They use DataForSEO's queued mode, which costs less than a third of a scan you start by hand."
-              : "Repeats run on the server, so they need server storage: a D1 database with its migrations applied."}
+              ? "The first scan starts now at your selected speed. Scheduled repeats run in Standard mode, even with this tab closed. Each repeat counts toward your allowance when it runs on your plan."
+              : "Scheduled repeats require a plan with repeating scans and server storage."}
           </InfoTip>
         </div>
         <Switch label="Repeat this scan" checked={!!value} disabled={!available} onChange={(on) => onChange(on ? defaultRule() : null)} />

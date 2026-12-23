@@ -1,8 +1,8 @@
 /**
- * Billing with Stripe: checkout for Pro ($39/mo), the customer portal for
+ * Billing with Stripe: checkout for Pro ($29/mo), the customer portal for
  * changing card or cancelling, and the webhook that keeps a workspace's `plan`
  * in step with its subscription. Any paying subscription is Pro: the old
- * Starter, Agency and $29 Pro prices included.
+ * Starter, Agency and $39 Pro prices included.
  *
  *   STRIPE_SECRET_KEY           secret; a restricted key is enough
  *   STRIPE_WEBHOOK_SECRET       secret; signs events sent to /api/billing/webhook
@@ -16,7 +16,7 @@
  * No Next.js imports: tests load this.
  */
 import type { D1 } from "./db";
-import { toPlan, type Plan } from "./entitlements";
+import { PRO_MONTHLY_USD, toPlan, type Plan } from "./entitlements";
 
 const API = "https://api.stripe.com/v1";
 
@@ -73,11 +73,25 @@ export async function orgBilling(db: D1, orgId: string): Promise<OrgBilling | nu
 /** A subscription in one of these still pays for its plan. past_due keeps access while Stripe retries the card. */
 export const PAYING = new Set(["active", "trialing", "past_due"]);
 
+/** Keep the same Stripe product when the configured catalog price predates the advertised monthly rate. */
+async function proItem(env: BillingEnv) {
+  if (!env.STRIPE_PRICE_PRO) throw new Error("Billing isn't set up yet.");
+  const price = await stripe<{ product: string; active: boolean; currency: string; unit_amount: number; recurring?: { interval: string; interval_count: number } }>(
+    env, `/prices/${encodeURIComponent(env.STRIPE_PRICE_PRO)}`,
+  );
+  if (!price.active || !price.product || price.currency !== "usd" || price.recurring?.interval !== "month" || price.recurring.interval_count !== 1) {
+    throw new Error("Pro needs an active monthly USD price in Stripe.");
+  }
+  const amount = PRO_MONTHLY_USD * 100;
+  if (price.unit_amount === amount) return { price: env.STRIPE_PRICE_PRO, quantity: 1 };
+  return { price_data: { product: price.product, currency: "usd", unit_amount: amount, recurring: { interval: "month" } }, quantity: 1 };
+}
+
 /** Checkout for Pro. Returns the URL to send the browser to. */
 export async function createCheckout(env: BillingEnv, o: { orgId: string; email: string; customerId: string | null; origin: string }): Promise<string> {
   const session = await stripe<{ url: string }>(env, "/checkout/sessions", {
     mode: "subscription",
-    line_items: [{ price: env.STRIPE_PRICE_PRO, quantity: 1 }],
+    line_items: [await proItem(env)],
     client_reference_id: o.orgId,
     ...(o.customerId ? { customer: o.customerId } : { customer_email: o.email }),
     subscription_data: { metadata: { org_id: o.orgId } },

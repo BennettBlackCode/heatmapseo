@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { featureName, PRO_PRICE, type Feature } from "@/lib/server/entitlements";
+import { featureName, PRO_PRICE, PRO_SCANS, type Feature } from "@/lib/server/entitlements";
 
 const INCLUDED = [
-  "300 scans a month on our DataForSEO key, unlimited on your own",
+  `${PRO_SCANS} scans a month on our DataForSEO key, unlimited on your own`,
   "GBP audits, AI visibility, citations and reviews",
   "Prospect reports and white-label share links",
   "Up to 5 team members",

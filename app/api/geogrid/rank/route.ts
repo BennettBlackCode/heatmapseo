@@ -1,10 +1,9 @@
-import { getSettingsDb } from "@/lib/server/app-settings";
 import { SCAN_ID } from "@/lib/server/db";
-import { capMessage, charge, monthKey, readBudget } from "@/lib/server/spend";
-import { depthFor, estimateCost } from "@/tools/geogrid/grid";
+import { charge, scanTool } from "@/lib/server/spend";
+import { depthFor } from "@/tools/geogrid/grid";
 import { getProvider } from "@/tools/geogrid/providers";
 import { DEFAULT_ZOOM, POINTS_PER_REQUEST, type RankRequest } from "@/tools/geogrid/providers/provider";
-import { INSTANT_NEEDS_OWN_KEY, instantAllowed } from "@/lib/server/entitlements";
+import { liveBatch, releaseFailed } from "@/lib/server/instant";
 import { apiWorkspace } from "@/lib/server/workspace";
 
 export const dynamic = "force-dynamic";
@@ -50,25 +49,28 @@ export async function POST(request: Request) {
   const zoom = Math.min(21, Math.max(3, Math.round(Number(body.zoom) || DEFAULT_ZOOM)));
   const device = "mobile"; // every scan reads mobile results
 
-  const provider = getProvider(ws.creds);
-  // Demo data costs nothing, so there is nothing to cap or record.
-  const db = provider.id === "mock" ? null : await getSettingsDb();
   const scanId = typeof body.scanId === "string" && SCAN_ID.test(body.scanId) ? body.scanId : null;
-  // Instant points run only on the workspace's own key: never on the platform's, whose scans are
-  // counted and run Standard (queued) through POST /api/geogrid/scans. A self-host's key is its own.
-  if (db && !instantAllowed(ws.plan, ws.creds.source === "own")) return Response.json({ error: INSTANT_NEEDS_OWN_KEY, upgrade: true }, { status: 403 });
-  if (db) {
-    const refused = capMessage(await readBudget(db, ws), estimateCost(points.length, 1, depth, "live", source).usd);
-    if (refused) return Response.json({ error: refused }, { status: 402 });
+  const search: RankRequest = { business, keyword: keyword.trim().slice(0, 700), points, depth, zoom, source, device, language: body.language, at: body.at };
+  let creds = ws.creds;
+  let included = false;
+  if (!ws.keys.demo) {
+    if (!scanId) return Response.json({ error: "A scan id is required." }, { status: 400 });
+    const batch = await liveBatch(ws.db, ws, scanId, search);
+    if ("error" in batch) return Response.json({ error: batch.error }, { status: batch.status });
+    creds = batch.creds;
+    included = batch.included;
   }
+  const provider = getProvider(creds);
   try {
-    const results = await provider.rank({ business, keyword: keyword.trim().slice(0, 700), points, depth, zoom, source, device, language: body.language, at: body.at });
+    const results = await provider.rank(search);
     // Sum of what the provider billed for this batch, when it reports it (the demo provider doesn't).
     const costs = results.map((r) => r.cost).filter((c): c is number => typeof c === "number");
     const cost = costs.length ? +costs.reduce((a, b) => a + b, 0).toFixed(6) : undefined;
-    await charge(db, ws.id, "geogrid", scanId ?? `browser-${monthKey()}`, cost);
+    if (scanId && creds.source !== "demo") await charge(ws.db, ws.id, scanTool(included ? "platform" : "own"), scanId, cost);
+    if (included && scanId) await releaseFailed(ws.db, ws.id, scanId, results.filter((r) => r.error));
     return Response.json({ provider: provider.id, results, ...(cost !== undefined ? { cost } : {}) });
   } catch (e) {
+    if (included && scanId) await releaseFailed(ws.db, ws.id, scanId, points);
     return Response.json({ error: e instanceof Error ? e.message : "Scan failed" }, { status: 502 });
   }
 }

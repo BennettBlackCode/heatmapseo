@@ -8,7 +8,7 @@ import { DemoBadge, focusRing, SegmentedControl, Switch } from "@/components/ui/
 import { InfoTip, Tooltip } from "@/components/ui/tooltip";
 import { useConfig, useMediaQuery, useScans } from "@/lib/geogrid/hooks";
 import { startRun } from "@/lib/geogrid/runner";
-import { rememberedSetup, runSettings, type SetupGrid } from "@/lib/geogrid/setup-defaults";
+import { rememberedSetup, runSettings, scanSetup, type SetupGrid } from "@/lib/geogrid/setup-defaults";
 import { distanceKm, estimateRun, fmtNum, fmtUsd, GRID_SIZES, gridLabel, KM_PER_MI, latticePoints, PACK_DEPTH, USD_PER_SERP, USD_PER_SERP_QUEUED } from "@/tools/geogrid/grid";
 import { suggestKeywords } from "@/tools/geogrid/providers/mock";
 import { DEPTHS } from "@/tools/geogrid/providers/provider";
@@ -23,7 +23,7 @@ import { MapSkeleton } from "@/components/ui/skeleton";
 import { BusinessPicker } from "@/components/business-picker";
 import { useClientBusiness } from "@/lib/clients/store";
 import { useWorkspace } from "@/components/account/workspace";
-import { instantAllowed, scanUnits } from "@/lib/server/entitlements";
+import { scanUnits } from "@/lib/server/entitlements";
 
 const MAX_KEYWORDS = 10;
 const SPACING_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 10];
@@ -95,7 +95,7 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
   const [draft, setDraft] = useState("");
   const [grid, setGrid] = useState(() => (initial.grid.size > (ws?.maxGrid ?? Infinity) ? { ...initial.grid, size: ws!.maxGrid, disabled: [] } : initial.grid));
   const [depth, setDepth] = useState(initial.depth);
-  const [speed, setSpeed] = useState<"queued" | "live">("queued");
+  const [speed, setSpeed] = useState<"queued" | "live" | null>(null);
   const [pack, setPack] = useState(initial.pack);
   const sources: ScanSource[] = pack ? ["maps", "pack"] : ["maps"];
   /** Where the Centre box last put the grid, to name the place while the grid is still there. */
@@ -121,10 +121,10 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
   }, [lattice, off]);
 
   const moved = business && spec ? distanceKm(spec.center, business) : 0;
-  // Instant costs about 3× Standard, so on real data it runs only on the workspace's own key (or a self-host's).
-  const instantOk = provider !== "dataforseo" || (!!ws && instantAllowed(ws.plan, ws.ownKey));
-  // Standard runs on the server (needs D1 with the schedule tables); otherwise this page runs it live.
-  const mode = config?.queue && config?.storage === "d1" ? (instantOk ? speed : "queued") : "live";
+  const units = scanUnits(count) * Math.max(1, keywords.length) * sources.length;
+  const { left, included, over, defaultSpeed } = scanSetup(provider === "dataforseo" || ws?.plan === "selfhost" ? ws : null, grid.size, units);
+  const canQueue = config?.queue && config.storage === "d1";
+  const mode = canQueue ? (speed ?? defaultSpeed) : "live";
   const cost = estimateRun(count, Math.max(1, keywords.length), depth, mode, sources);
   // Repeats are always queued on the server, at the lower price.
   const monthly = estimateRun(count, Math.max(1, keywords.length), depth, "queued", sources).usd * runsPerMonth(repeat);
@@ -158,26 +158,19 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
     patch({ spacing: SPACING_STEPS[Math.max(0, Math.min(SPACING_STEPS.length - 1, next))] });
   };
   const sizeAt = sizes.indexOf(grid.size);
-  const noFreeScans = ws?.scansLeft === 0 && provider === "dataforseo";
-  // On a plan's included scans (our key) the run is counted in scans, not dollars.
-  const month = provider === "dataforseo" ? (ws?.month ?? null) : null;
-  const units = scanUnits(count) * Math.max(1, keywords.length) * sources.length;
-  const monthLeft = month ? Math.max(0, month.included - month.used) : null;
-
-  // Standard scans use the included scans while they last, then the workspace's own key.
-  const onIncluded = monthLeft !== null && mode === "queued" && units <= monthLeft;
-  const overMonth = monthLeft !== null && mode === "queued" && units > monthLeft && !ws?.ownKey;
-  const problem = noFreeScans
-    ? "You've used your 3 free scans. Upgrade to keep scanning."
-    : overMonth
-      ? `${monthLeft} of this month's scans left, and this needs ${units}. Connect your own DataForSEO key for unlimited. Resets ${month!.resets}.`
-      : !business ? "Pick a business to start." : !keywords.length ? "Add at least one keyword." : count === 0 ? "Every point is switched off." : null;
+  const problem = over
+    ? ws?.month
+      ? `${left} scan${left === 1 ? "" : "s"} left this month, and this needs ${units}. Connect your own DataForSEO key for unlimited scans. Resets ${ws.month.resets}.`
+      : left === 0
+        ? "You've used your 3 free scans. Upgrade to keep scanning."
+        : `${left} free scan${left === 1 ? "" : "s"} left, and this needs ${units}. Try fewer keywords or turn off the 3-pack.`
+    : !business ? "Pick a business to start." : !keywords.length ? "Add at least one keyword." : count === 0 ? "Every point is switched off." : null;
   const run = async () => {
     if (!business || !spec || problem || !provider) return;
     setStarting(true);
     setRefused(null);
     // Real scans only: don't start one the monthly spend cap would stop half way. (The server enforces the cap either way.)
-    if (provider === "dataforseo" && !onIncluded) {
+    if (provider === "dataforseo" && !included) {
       const budget = await fetch(`/api/settings/budget?need=${cost.usd}`)
         .then((r) => r.json() as Promise<{ ok?: boolean; error?: string }>)
         .catch(() => null);
@@ -188,7 +181,7 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
       }
     }
     try {
-      const scans = await startRun({ business, keywords, grid: { ...spec, center: { lat: +spec.center.lat.toFixed(6), lng: +spec.center.lng.toFixed(6) }, disabled: spec.disabled.filter((i) => lattice.some((p) => p.i === i)) }, depth, provider, schedule: repeat ?? "once", mode, sources });
+      const scans = await startRun({ business, keywords, grid: { ...spec, center: { lat: +spec.center.lat.toFixed(6), lng: +spec.center.lng.toFixed(6) }, disabled: spec.disabled.filter((i) => lattice.some((p) => p.i === i)) }, depth, provider, schedule: repeat ?? "once", mode, sources, included });
       router.push(`/tools/geogrid/${scans[0].id}`);
       // The layout's workspace (free scans left) was read before this scan: read it again.
       router.refresh();
@@ -446,46 +439,48 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
               <div className="flex items-center gap-0.5 text-small font-medium">
                 Also check the 3-pack
                 <InfoTip label="the 3-pack" width={296}>
-                  The 3-pack is the map box on Google Search, above the regular results. Google ranks it a little differently from the Maps app, so a business can show up in one and not the other. This adds a second scan of the top {PACK_DEPTH} there for each keyword, so the run costs twice as much.
+                  The 3-pack is the map box on Google Search, above the regular results. Google ranks it a little differently from the Maps app, so a business can show up in one and not the other. This adds a second scan of the top {PACK_DEPTH} there for each keyword, so the run uses twice as many scans.
                 </InfoTip>
               </div>
               <Switch checked={pack} onChange={setPack} label="Also check the Google Search 3-pack" />
             </div>
-            {canRepeat && config?.storage === "d1" && instantOk && (
+            {canQueue && (
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-0.5 text-small font-medium">
                   Speed
                   <InfoTip label="speed" width={280}>
-                    Standard runs on the server at ${USD_PER_SERP_QUEUED} a search. Results arrive in a few minutes and you can close the page. Instant runs from this page at ${USD_PER_SERP} a search and fills in live; keep the page open until it finishes.
+                    Instant fills in the map as you watch. Keep this tab open until it finishes. Standard runs in the background and takes a few minutes.
+                    {included || over ? " Both speeds count the same toward your plan." : ` Each search costs $${USD_PER_SERP} on Instant or $${USD_PER_SERP_QUEUED} on Standard.`}
                   </InfoTip>
                 </div>
-                <SegmentedControl size="sm" label="Speed" value={speed} onChange={setSpeed} options={[{ value: "queued", label: "Standard" }, { value: "live", label: "Instant" }]} />
+                <SegmentedControl size="sm" label="Speed" value={mode} onChange={setSpeed} options={[{ value: "queued", label: "Standard" }, { value: "live", label: "Instant" }]} />
               </div>
             )}
             <RepeatPicker value={repeat} onChange={setRepeat} available={canRepeat} />
+            {repeat && <p className="text-caption text-fg-muted">Speed applies to the first scan. Scheduled repeats always use Standard.</p>}
           </div>
         </div>
 
         {/* ── Cost + run ── */}
         <footer className="border-t border-border bg-surface px-5 pt-3 pb-3.5">
           <div className="flex items-center justify-between gap-4">
-            {onIncluded && month ? (
+            {included || over ? (
             <div className="flex min-w-0 items-center gap-2">
               <span className="text-stat leading-9 font-semibold tracking-[-.02em] whitespace-nowrap tabular-nums">
                 {units} scan{units === 1 ? "" : "s"}
               </span>
-              <span className="text-small font-medium whitespace-nowrap text-fg-muted">of {monthLeft} left</span>
+              <span className="text-small font-medium whitespace-nowrap text-fg-muted">of {left} left</span>
               <InfoTip label="included scans">
-                Runs on your plan&apos;s included scans, counted as 9×9 grids: a {grid.size}×{grid.size} grid counts as {scanUnits(count)}.{keywords.length > 1 ? ` × ${keywords.length} keywords.` : ""}{pack ? " The 3-pack doubles it." : ""} {repeat ? "Each repeat counts again. " : ""}They reset on {month.resets}.
+                Each keyword uses one scan on grids up to 9×9. The 3-pack adds one more per keyword.{repeat ? " Each repeat counts again." : ""} {ws?.month ? `Your scans reset on ${ws.month.resets}.` : "Free includes 3 scans in total."}
               </InfoTip>
             </div>
             ) : (
             <div className="flex min-w-0 items-center gap-2">
               <span className="text-stat leading-9 font-semibold tracking-[-.02em] whitespace-nowrap tabular-nums">{fmtUsd(cost.usd)}</span>
               {repeat && <span className="text-small font-medium whitespace-nowrap">≈ {fmtUsd(monthly)} / mo</span>}
-              {month && ws?.ownKey && <span className="text-small font-medium whitespace-nowrap text-fg-muted">on your key</span>}
+              {ws?.ownKey && <span className="text-small font-medium whitespace-nowrap text-fg-muted">on your key</span>}
               <InfoTip label="cost">
-                {month && ws?.ownKey ? (mode === "live" ? "Instant scans run on your own DataForSEO key. " : `More than the ${monthLeft} included scans left this month, so this runs on your own DataForSEO key. `) : ""}
+                {ws?.month && ws.ownKey ? (grid.size > ws.platformMaxGrid ? "Grids bigger than 9×9 use your own DataForSEO key. " : `This run exceeds the ${left} scan${left === 1 ? "" : "s"} left this month, so it uses your own DataForSEO key. `) : ""}
                 {count} points × {Math.max(1, keywords.length)} keyword{keywords.length > 1 ? "s" : ""}{pack ? " × 2 (Google Maps and the 3-pack)" : ""} = {cost.requests.toLocaleString("en-US")} DataForSEO requests. An estimate; the real charge is recorded after the scan.
                 {` At $${mode === "queued" ? USD_PER_SERP_QUEUED : USD_PER_SERP} a request.`}
                 {repeat && ` Repeats run on the server at $${USD_PER_SERP_QUEUED}: about ${runsPerMonth(repeat).toFixed(1).replace(/\.0$/, "")} a month.`}
@@ -497,7 +492,7 @@ function SetupForm({ initial, recent, query, remember }: { initial: Initial; rec
             </button>
           </div>
           <p className="mt-1 text-caption leading-[1.45] font-medium empty:hidden" aria-live="polite">
-            {problem ?? refused}
+            {problem ?? refused ?? (mode === "live" && provider === "dataforseo" ? "Keep this tab open while the scan runs." : null)}
           </p>
         </footer>
       </section>

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { betterAuth } from "better-auth";
 import { authOptions } from "../lib/server/auth";
-import { allowance, can, effectiveCap, instantAllowed, maxGridFor, PLANS, rulesFor, scanRefusal, scanUnits, scheduleRefusal, seatRefusal, toPlan } from "../lib/server/entitlements";
+import { allowance, can, effectiveCap, maxGridFor, PLANS, rulesFor, scanRefusal, scanUnits, scheduleRefusal, seatRefusal, toPlan } from "../lib/server/entitlements";
 import { domainOwner, hasDomainAddon, liveDomain } from "../lib/server/portal-domains";
 import { runScheduler } from "../lib/server/scheduler";
+import { sealStatement } from "../lib/server/settings";
 import { claimScan, ensureWorkspace, loadOrg } from "../lib/server/tenant";
 import { memoryDb } from "./d1.mjs";
 
@@ -74,7 +75,6 @@ test("without billing, a brand-new workspace has every tool and no limits, with 
   assert.equal(maxGridFor(plan, false), 21);
   assert.equal(scanRefusal(plan, { gridSize: 21, units: 0, repeats: true, used: 0, ownKey: true }), null, "demo data");
   assert.equal(scanRefusal(plan, { gridSize: 21, units: 0, repeats: true, used: 0 }), null, "the install's key");
-  assert.equal(instantAllowed(plan, false), true, "Instant runs on the install's key too");
 
   // Nothing is counted, however much runs.
   assert.deepEqual(allowance(plan, true), { kind: "none" });
@@ -102,14 +102,13 @@ test("with billing on, the same brand-new workspace is on Free with today's limi
   for (const f of EVERY_FEATURE) assert.equal(can(plan, f), f === "geogrid", f);
   assert.equal(rulesFor(plan).badge, true);
   assert.equal(maxGridFor(plan, true), 9);
-  assert.match(scanRefusal(plan, { gridSize: 21, units: 0, used: 0, ownKey: true })!, /Free scans grids up to 9×9\. Upgrade to Pro for \$39\/mo/);
-  assert.match(scanRefusal(plan, { gridSize: 9, units: 0, repeats: true, used: 0 })!, /Repeating scans are on the Pro plan\. Upgrade for \$39\/mo/);
-  assert.equal(instantAllowed(plan, false), false);
+  assert.match(scanRefusal(plan, { gridSize: 21, units: 0, used: 0, ownKey: true })!, /Free scans grids up to 9×9\. Upgrade to Pro for \$29\/mo/);
+  assert.match(scanRefusal(plan, { gridSize: 9, units: 0, repeats: true, used: 0 })!, /Repeating scans are on the Pro plan\. Upgrade for \$29\/mo/);
 
   // 3 free scans on the platform's key, then a refusal.
   for (let i = 0; i < 3; i++) assert.ok("key" in (await claimScan(db, org, plan, { platform: KEY, demo: false }, 1, 9)));
   const out = await claimScan(db, org, plan, { platform: KEY, demo: false }, 1, 9);
-  assert.match("refusal" in out ? out.refusal : "", /You've used your 3 free scans\. Upgrade to Pro for \$39\/mo for 300 scans a month\./);
+  assert.match("refusal" in out ? out.refusal : "", /You've used your 3 free scans\. Upgrade to Pro for \$29\/mo for 100 scans a month\./);
 
   await assert.rejects(invite("a@agency.com"), /Team members are on the Pro plan/);
   assert.equal(effectiveCap(plan, null), 1, "Free's hidden ceiling on the platform's key");
@@ -177,6 +176,23 @@ test("the cron reads it too: a Free workspace's repeating scan is paused on the 
 
   const self = await runScheduler({ DB: await freeWithRepeat() }, at);
   assert.equal(self.started.length, 1, "a self-host runs it: 21×21, repeating, on demo data");
+
+  // With both keys, the Standard repeat uses the same workspace account as the initial Instant scan.
+  const both = await freeWithRepeat();
+  await both.batch([
+    await sealStatement(both, "legacy", SECRET, "dataforseo_login", "workspace"),
+    await sealStatement(both, "legacy", SECRET, "dataforseo_password", "test"),
+  ]);
+  const repeat = await runScheduler({ DB: both, HEATMAPSEO_SECRET: SECRET, DATAFORSEO_LOGIN: KEY.login, DATAFORSEO_PASSWORD: KEY.password }, at, {
+    post: async (points) => points.map((p) => ({ tag: p.tag, id: p.tag, cost: 0.0006 })),
+    ready: async () => [],
+    get: async () => ({ state: "pending" }),
+  });
+  assert.deepEqual(repeat.errors, []);
+  assert.ok(repeat.posted > 0);
+  const scan = await both.prepare("SELECT json_extract(data, '$.key') AS account, json_extract(data, '$.queued') AS queued FROM scans WHERE id = ?1").bind(repeat.started[0]).first();
+  assert.equal(scan?.account, "own");
+  assert.equal(scan?.queued, 1);
 
   process.env.HEATMAPSEO_HOSTED = "true";
   const quiet = console.error;

@@ -47,7 +47,7 @@ test("free: 3 scans, 9×9, no repeats", () => {
   assert.equal(scanRefusal("free", { gridSize: 7, units: 1, used: 0 }), null);
   assert.equal(scanRefusal("free", { gridSize: 7, units: 3, used: 0 }), null, "all three at once");
   assert.match(scanRefusal("free", { gridSize: 11, units: 1, used: 0 })!, /up to 9×9/);
-  assert.match(scanRefusal("free", { gridSize: 7, units: 1, used: 3 })!, /used your 3 free scans\. Upgrade to Pro for \$39\/mo for 300 scans a month/);
+  assert.match(scanRefusal("free", { gridSize: 7, units: 1, used: 3 })!, /used your 3 free scans\. Upgrade to Pro for \$29\/mo for 100 scans a month/);
   assert.match(scanRefusal("free", { gridSize: 7, units: 2, used: 2 })!, /1 free scan left, and this makes 2/);
   assert.match(scanRefusal("free", { gridSize: 7, units: 1, used: 0, repeats: true })!, /Repeating scans are on the Pro plan/);
 });
@@ -61,23 +61,23 @@ test("scans count in 9×9s: 7×7 is 1, 13×13 is 3, 21×21 is 6", () => {
   assert.equal(scanUnits(0), 1, "never free");
 });
 
-test("pro: 300 a month on our key up to 9×9; its own key: unlimited, up to 21×21", () => {
+test("pro: 100 a month on our key up to 9×9; its own key: unlimited, up to 21×21", () => {
   const now = Date.UTC(2026, 11, 6);
   assert.equal(resetsOn(now), "Jan 1");
   assert.deepEqual(allowance("free", true), { kind: "lifetime", max: 3 });
-  assert.deepEqual(allowance("pro", true), { kind: "monthly", max: 300 });
+  assert.deepEqual(allowance("pro", true), { kind: "monthly", max: 100 });
   assert.deepEqual(allowance("pro", false), { kind: "none" });
   assert.equal(maxGridFor("pro", false), 9);
   assert.equal(maxGridFor("pro", true), 21);
   assert.equal(maxGridFor("free", true), 9, "free never gets bigger grids");
-  assert.equal(scanRefusal("pro", { gridSize: 9, units: 1, used: 299, now }), null, "exactly fits");
+  assert.equal(scanRefusal("pro", { gridSize: 9, units: 1, used: 99, now }), null, "exactly fits");
   assert.match(scanRefusal("pro", { gridSize: 11, units: 0, used: 0 })!, /bigger than 9×9 run on your own DataForSEO key/);
   assert.equal(scanRefusal("pro", { gridSize: 21, units: 0, used: 0, ownKey: true }), null);
   assert.match(scanRefusal("pro", { gridSize: 23, units: 0, used: 0, ownKey: true })!, /up to 21×21/);
   assert.equal(scanRefusal("pro", { gridSize: 9, units: 1, used: 0, repeats: true }), null, "Pro repeats");
-  assert.match(scanRefusal("pro", { gridSize: 9, units: 2, used: 299, now })!, /1 scan left this month, and this needs 2\. Connect your own DataForSEO key.*Jan 1/);
-  assert.match(scanRefusal("pro", { gridSize: 9, units: 1, used: 300, now })!, /300 included scans\. Connect your own DataForSEO key/);
-  assert.equal(scanRefusal("pro", { gridSize: 21, units: 60, used: 300, onPlatform: false, ownKey: true }), null, "own key: unlimited");
+  assert.match(scanRefusal("pro", { gridSize: 9, units: 2, used: 99, now })!, /1 scan left this month, and this needs 2\. Connect your own DataForSEO key.*Jan 1/);
+  assert.match(scanRefusal("pro", { gridSize: 9, units: 1, used: 100, now })!, /100 included scans\. Connect your own DataForSEO key/);
+  assert.equal(scanRefusal("pro", { gridSize: 21, units: 60, used: 100, onPlatform: false, ownKey: true }), null, "own key: unlimited");
   assert.equal(scanRefusal("lifetime", { gridSize: 21, units: 20, used: 10_000, repeats: true, onPlatform: false, ownKey: true }), null);
 });
 
@@ -94,7 +94,7 @@ test("tools, schedules and seats by plan", () => {
     assert.equal(can("lifetime", f), true, f);
     assert.equal(can("pro", f), true, f);
   }
-  assert.match(lockedMessage("gbp-audit"), /on the Pro plan\. Upgrade for \$39\/mo/);
+  assert.match(lockedMessage("gbp-audit"), /on the Pro plan\. Upgrade for \$29\/mo/);
   assert.equal(rulesFor("pro").badge, false);
   assert.equal(rulesFor("pro").seats, 5);
   assert.equal(can("free", "geogrid"), true);
@@ -363,14 +363,14 @@ test("scans use the included scans on our key first, then the workspace's own ke
   assert.equal(scanKeys(env, saved, "free").own, undefined, "Free never uses its own key");
   assert.equal(scanKeys(env, { ...saved, demo: true }, "pro").demo, true);
 
-  const first = await claimScan(db, org, "pro", pro, 298, 9, dec);
+  const first = await claimScan(db, org, "pro", pro, 98, 9, dec);
   assert.equal("key" in first && first.key, "platform");
   const mid = await claimScan(db, org, "pro", pro, 6, 9, dec);
   assert.equal("key" in mid && mid.key, "own", "6 don't fit in the 2 left: the whole run goes on the own key");
-  assert.equal((await loadOrg(db, org, dec))?.monthUsed, 298, "and isn't counted");
+  assert.equal((await loadOrg(db, org, dec))?.monthUsed, 98, "and isn't counted");
   const big = await claimScan(db, org, "pro", pro, 1, 21, dec);
   assert.equal("key" in big && big.key, "own", "a grid bigger than 9×9 always runs on the own key");
-  assert.equal((await loadOrg(db, org, dec))?.monthUsed, 298, "uncounted");
+  assert.equal((await loadOrg(db, org, dec))?.monthUsed, 98, "uncounted");
   const last = await claimScan(db, org, "pro", pro, 2, 9, dec);
   assert.equal("key" in last && last.key, "platform", "a run that fits still uses the included ones");
 
@@ -380,9 +380,9 @@ test("scans use the included scans on our key first, then the workspace's own ke
   const tooBig = await claimScan(db, org, "pro", noOwn, 1, 13, dec);
   assert.ok("refusal" in tooBig && /own DataForSEO key/.test(tooBig.refusal), "no own key: no big grids");
   assert.equal((await loadOrg(db, org, Date.UTC(2027, 0, 1)))?.monthUsed, 0, "a new month reads as 0 before any scan");
-  const full = await claimScan(db, org, "pro", noOwn, 300, 9, Date.UTC(2027, 0, 1));
-  assert.equal("key" in full && full.key, "platform", "all 300 again in January");
-  await returnAllowance(db, org, { kind: "monthly", max: 300 }, 300, Date.UTC(2027, 0, 1));
+  const full = await claimScan(db, org, "pro", noOwn, 100, 9, Date.UTC(2027, 0, 1));
+  assert.equal("key" in full && full.key, "platform", "all 100 again in January");
+  await returnAllowance(db, org, { kind: "monthly", max: 100 }, 100, Date.UTC(2027, 0, 1));
   const jan = await claimScan(db, org, "pro", pro, 1, 9, Date.UTC(2027, 0, 1));
   assert.equal("key" in jan && jan.key, "platform", "a new month starts on our key again");
 });

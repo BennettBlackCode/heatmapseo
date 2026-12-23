@@ -6,7 +6,7 @@ import { ArrowSquareOut } from "@phosphor-icons/react";
 import { useWorkspace } from "@/components/account/workspace";
 import { BillingButton } from "@/components/account/checkout";
 import type { Invoice } from "@/lib/server/billing";
-import { featureName, PRO_PRICE, rulesFor, subscribed, type Feature } from "@/lib/server/entitlements";
+import { featureName, PRO_PRICE, PRO_SCANS, rulesFor, subscribed, type Feature } from "@/lib/server/entitlements";
 import { btnPrimary, card, CardHead, Pill } from "./parts";
 
 /** The workspace's plan: what's used this month (or what's left on Free), and the way up. */
@@ -17,8 +17,8 @@ export function PlanCard() {
   const manager = ws.role === "owner" || ws.role === "admin";
   const tip =
     ws.plan === "free"
-      ? `Free includes 3 scans on HeatmapSEO's own DataForSEO key, grids up to 9×9. Pro is ${PRO_PRICE}: 300 scans a month, or unlimited on your own key.`
-      : "300 scans a month on HeatmapSEO's DataForSEO key, grids up to 9×9. Connect your own key for unlimited scans and grids up to 21×21, billed by DataForSEO at cost. Every tool, white label, up to 5 team members.";
+      ? `Free includes 3 scans on HeatmapSEO's own DataForSEO key, grids up to 9×9. Pro includes ${PRO_SCANS} scans a month for ${PRO_PRICE}, or unlimited on your own key.`
+      : `${rules.included} scans a month on HeatmapSEO's DataForSEO key, grids up to 9×9. Connect your own key for unlimited scans and grids up to 21×21, billed by DataForSEO at cost. Every tool, white label, up to 5 team members.`;
   const usage = ws.month ? Math.min(1, ws.month.used / Math.max(1, ws.month.included)) : 0;
   const line =
     ws.plan === "free"

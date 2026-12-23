@@ -1,7 +1,9 @@
 import { getDb, json, noStore, SCAN_ID } from "@/lib/server/db";
 import { scanUpsert } from "@/lib/server/d1";
 import { isScanLike } from "@/tools/geogrid/scan";
-import { INSTANT_NEEDS_OWN_KEY, instantAllowed, scanRefusal } from "@/lib/server/entitlements";
+import { scanRefusal } from "@/lib/server/entitlements";
+import { checkpoint } from "@/lib/server/instant";
+import type { Scan } from "@/tools/geogrid/types";
 import { apiWorkspace } from "@/lib/server/workspace";
 
 export const dynamic = "force-dynamic";
@@ -24,11 +26,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   return new Response(`{"scan":${row.data},"shareToken":${JSON.stringify(row.share_token)}}`, { headers: { "Content-Type": "application/json", ...noStore } });
 }
 
-/**
- * Create or replace a scan the browser runs. The share token lives in its own
- * column and is never touched here. A new scan on real data takes one of the
- * workspace's own key: Instant scans aren't run on the plan's included scans, so it is checked here, before any point is paid for.
- */
+/** Save progress. Only POST /scans can authorize Instant batches on an included scan. */
 export async function PUT(request: Request, ctx: Ctx) {
   const ws = await apiWorkspace();
   if (ws instanceof Response) return ws;
@@ -50,17 +48,24 @@ export async function PUT(request: Request, ctx: Ctx) {
   if (!isScanLike(scan) || scan.id !== id) return json({ error: "Body must be a scan with a matching id" }, 400);
   if (scan.lite) return json({ error: "Refusing to overwrite a scan with its summary" }, 400);
 
-  const owner = await db.prepare("SELECT org_id FROM scans WHERE id = ?1").bind(id).first<{ org_id: string | null }>();
-  if (owner && owner.org_id !== ws.id) return json({ error: "Not found" }, 404);
-  if (!owner && scan.provider !== "mock") {
-    // A scan the browser runs is an Instant scan (DataForSEO's live endpoint, about 3× the queued price),
-    // so it runs only on the workspace's own key (or a self-host's) and isn't counted. Included scans run Standard.
-    const refused = scanRefusal(ws.plan, { gridSize: scan.grid.size, units: 0, repeats: scan.schedule !== "once", used: 0, ownKey: !!ws.keys.own });
-    if (refused) return json({ error: refused, upgrade: true }, 403);
-    if (!instantAllowed(ws.plan, !!ws.keys.own)) return json({ error: INSTANT_NEEDS_OWN_KEY, upgrade: true }, 403);
-    scan.key = ws.keys.own ? "own" : "platform";
+  const owner = await db.prepare("SELECT data FROM scans WHERE id = ?1 AND org_id = ?2").bind(id, ws.id).first<{ data: string }>();
+  if (owner) {
+    const stored = JSON.parse(owner.data) as Scan;
+    if (stored.queued) return json({ error: "The server is still collecting this scan." }, 409);
+    const saved = checkpoint(stored, scan);
+    if (!saved) return json({ error: "This update would discard completed points. Reload the scan." }, 409);
+    await scanUpsert(db, ws.id, saved).run();
+  } else {
+    if (await db.prepare("SELECT 1 FROM scans WHERE id = ?1").bind(id).first()) return json({ error: "Not found" }, 404);
+    // Demo and browser-storage imports never grant access to a hosted key.
+    if (scan.provider !== "mock") {
+      if (!ws.keys.own && ws.plan !== "selfhost") return json({ error: "Start a new scan before saving results." }, 403);
+      const refused = scanRefusal(ws.plan, { gridSize: scan.grid.size, units: 0, repeats: scan.schedule !== "once", used: 0, ownKey: !!ws.keys.own });
+      if (refused) return json({ error: refused, upgrade: true }, 403);
+    }
+    scan.key = scan.provider === "mock" ? undefined : ws.keys.own ? "own" : "platform";
+    await scanUpsert(db, ws.id, scan).run();
   }
-  await scanUpsert(db, ws.id, scan).run();
   return json({ ok: true });
 }
 

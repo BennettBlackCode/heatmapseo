@@ -1,7 +1,7 @@
 import "./hosted.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applySubscription, encodeForm, verifySignature } from "../lib/server/billing";
+import { applySubscription, createCheckout, encodeForm, verifySignature } from "../lib/server/billing";
 import { loadOrg } from "../lib/server/tenant";
 import { memoryDb } from "./d1.mjs";
 
@@ -71,4 +71,28 @@ test("a subscription moves the plan: paying is Pro, whatever the price; ended is
   await applySubscription(ENV, db, { ...sub("canceled", "sub_9", "cus_9"), metadata: { org_id: "o2" } });
   assert.equal((await loadOrg(db, "o2"))?.plan, "lifetime");
   assert.equal(await applySubscription(ENV, db, { ...sub("active", "sub_x", "cus_x"), metadata: {} }), null, "unknown customer");
+});
+
+test("checkout always charges the advertised $29 monthly on the existing Pro product", async (t) => {
+  const items: URLSearchParams[] = [];
+  let amount = 3900;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/prices/price_pro")) return Response.json({ active: true, product: "prod_pro", currency: "usd", unit_amount: amount, recurring: { interval: "month", interval_count: 1 } });
+    assert.ok(url.endsWith("/checkout/sessions"));
+    items.push(new URLSearchParams(String(init.body)));
+    return Response.json({ url: "https://checkout.example.com" });
+  });
+  const open = () => createCheckout({ ...ENV, STRIPE_SECRET_KEY: "placeholder" }, { orgId: "o1", email: "owner@example.com", customerId: null, origin: "https://example.com" });
+  await open();
+  const line = "line_items[0]";
+  assert.equal(items[0].get("mode"), "subscription");
+  assert.equal(items[0].has(line + "[price]"), false);
+  assert.equal(items[0].get(line + "[price_data][product]"), "prod_pro");
+  assert.equal(items[0].get(line + "[price_data][unit_amount]"), "2900");
+  assert.equal(items[0].get(line + "[price_data][currency]"), "usd");
+  assert.equal(items[0].get(line + "[price_data][recurring][interval]"), "month");
+  amount = 2900;
+  await open();
+  assert.equal(items[1].get(line + "[price]"), "price_pro");
+  assert.equal(items[1].has(line + "[price_data][unit_amount]"), false);
 });

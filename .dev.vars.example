@@ -24,7 +24,7 @@ ADMIN_EMAILS=
 # are saved: they stop opening. In production: wrangler secret put HEATMAPSEO_SECRET
 HEATMAPSEO_SECRET=
 
-# The platform's DataForSEO key: Free scans and Pro's 300 included scans. Workspaces can also
+# The platform's DataForSEO key: Free scans and Pro's 100 included scans. Workspaces can also
 # save their own key in Settings. Leave both empty and every scan runs on built-in demo data.
 DATAFORSEO_LOGIN=
 DATAFORSEO_PASSWORD=
@@ -52,7 +52,7 @@ DATAFORSEO_PASSWORD=
 # Pro price there are no plans: every workspace has every tool with no limits.
 # STRIPE_SECRET_KEY=sk_test_...
 # STRIPE_WEBHOOK_SECRET=whsec_...      # webhook: <your app>/api/billing/webhook
-# STRIPE_PRICE_PRO=price_...
+# STRIPE_PRICE_PRO=price_...          # Monthly USD Pro price. The key needs Prices read access.
 
 # wrangler.jsonc marks the hosted app with HEATMAPSEO_HOSTED=true, so plans always apply there. This turns
 # that off locally, so you work like a self-host, with no plans. Remove it to work on the hosted app's plans.

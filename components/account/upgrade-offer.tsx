@@ -1,8 +1,8 @@
-import { PRO_PRICE, subscribed, type Plan } from "@/lib/server/entitlements";
+import { PRO_PRICE, PRO_SCANS, subscribed, type Plan } from "@/lib/server/entitlements";
 import { BillingButton } from "./checkout";
 
 const ROWS: [string, string, string][] = [
-  ["Scans on our DataForSEO key", "3 in total", "300 a month"],
+  ["Scans on our DataForSEO key", "3 in total", `${PRO_SCANS} a month`],
   ["With your own DataForSEO key", "–", "Unlimited, at cost"],
   ["Grid size", "Up to 9×9", "Up to 21×21 on your own key"],
   ["Repeating scans", "–", "Included"],
@@ -16,7 +16,7 @@ const ROWS: [string, string, string][] = [
 type OfferPlan = Exclude<Plan, "selfhost">;
 
 const HEAD: Record<OfferPlan, [string, string]> = {
-  free: [`Unlimited Google Maps rank tracking for ${PRO_PRICE}`, "300 scans on us every month, or add your own key for unlimited."],
+  free: [`Unlimited Google Maps rank tracking for ${PRO_PRICE}`, `${PRO_SCANS} scans on us every month, or add your own key for unlimited.`],
   pro: ["You're on Pro", "Everything is unlocked. Connect your own DataForSEO key in Settings for unlimited scans."],
   lifetime: ["You're on Lifetime", "Everything is unlocked for this workspace, for good."],
 };

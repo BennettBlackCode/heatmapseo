@@ -21,6 +21,8 @@
  * No Next.js imports.
  */
 
+import { PRO_PRICE, PRO_SCANS } from "./entitlements";
+
 export interface Email {
   to: string;
   subject: string;
@@ -201,7 +203,7 @@ export function welcome(to: string, name: string, hosted: boolean, b: Brand = DE
 export function proStarted(to: string, b: Brand = DEFAULT_BRAND): Email {
   return make(b, to, `You're on ${b.name} Pro`, {
     title: "You're on Pro",
-    body: "Thanks for upgrading. Everything is unlocked.\n\n<strong>300 scans a month</strong> run on our data, grids up to 9×9. Add your own DataForSEO key in Settings for unlimited scans and grids up to 21×21.\n\nNext: set your logo and colors for white-label share links, invite your team, and set scans to repeat every week.",
+    body: `Thanks for upgrading. Everything is unlocked.\n\n<strong>${PRO_SCANS} scans a month</strong> run on our data, grids up to 9×9. Add your own DataForSEO key in Settings for unlimited scans and grids up to 21×21.\n\nNext: set your logo and colors for white-label share links, invite your team, and set scans to repeat every week.`,
     button: { label: "Open Settings", url: `${b.url}/settings` },
     footer: "Your receipt comes from Stripe. Questions? Just reply.",
   });
@@ -230,8 +232,8 @@ export function cancelled(to: string, until: string | null, b: Brand = DEFAULT_B
 export function freeUsedUp(to: string, b: Brand = DEFAULT_BRAND): Email {
   return make(b, to, "You've used your 3 free scans", {
     title: "You've used your 3 free scans",
-    body: "Pro is $39 a month: 300 scans on us every month, or add your own key for unlimited. You also get repeating scans, white-label share links, GBP audits, citations, reviews and 5 team seats.",
-    button: { label: "Get Pro, $39/mo", url: `${b.url}/upgrade` },
+    body: `Pro includes ${PRO_SCANS} scans a month for ${PRO_PRICE}. Add your own key for unlimited scans. You also get repeating scans, white-label share links, GBP audits, citations, reviews and 5 team seats.`,
+    button: { label: `Get Pro, ${PRO_PRICE}`, url: `${b.url}/upgrade` },
   });
 }
 
@@ -260,8 +262,8 @@ export function tip(kind: Tip, to: string, unsubscribe: string, b: Brand = DEFAU
   const T: Record<Tip, [string, Layout]> = {
     "first-scan": ["See a client's Google Maps rank in a minute", { title: "Run your first scan", body: "Pick a client, type the keyword they want to win, and press Start. You'll see their rank at every point across town, green where they win and red where they're missing.\n\nTip: try a 7×7 grid with 1 mile spacing to cover a small city.", button: { label: "Run a scan", url: `${b.url}/tools/geogrid/new` }, unsubscribe: off }],
     share: ["How to read your heatmap", { title: "How to read your heatmap", body: "Each pin is one search, run from that spot. <strong>Green (1–3)</strong> means the business is in the map pack there. <strong>Yellow to orange (4–10)</strong> is page one, below the pack. <strong>Red</strong> is buried, and a dash means not in the top 20.\n\nTap a pin to see who ranks there. Then press Share to send your client a link. They don't need to log in.", button: { label: "Open your scans", url: `${b.url}/tools/geogrid` }, unsubscribe: off }],
-    pro: ["What Pro adds for your clients", { title: "What Pro adds", body: "<strong>Repeating scans</strong> every week, so you see each client move.\n\n<strong>White-label share links</strong> with your logo and colors.\n\n<strong>GBP audits, citations, reviews and AI visibility</strong> in the same place, and 5 team seats.\n\nPro is $39 a month: 300 scans on us, or add your own key for unlimited.", button: { label: "See Pro", url: `${b.url}/upgrade` }, unsubscribe: off }],
-    "used-up": ["Pick up where your free scans left off", { title: "Keep tracking your clients", body: "You've used your 3 free scans. Pro gives you 300 a month, grids up to 9×9, and unlimited scans on your own key, for $39 a month. Cancel any time.", button: { label: "Get Pro, $39/mo", url: `${b.url}/upgrade` }, unsubscribe: off }],
+    pro: ["What Pro adds for your clients", { title: "What Pro adds", body: `<strong>Repeating scans</strong> every week, so you see each client move.\n\n<strong>White-label share links</strong> with your logo and colors.\n\n<strong>GBP audits, citations, reviews and AI visibility</strong> in the same place, and 5 team seats.\n\nPro includes ${PRO_SCANS} scans a month for ${PRO_PRICE}. Add your own key for unlimited scans.`, button: { label: "See Pro", url: `${b.url}/upgrade` }, unsubscribe: off }],
+    "used-up": ["Pick up where your free scans left off", { title: "Keep tracking your clients", body: `You've used your 3 free scans. Pro gives you ${PRO_SCANS} scans a month, grids up to 9×9, and unlimited scans on your own key, for ${PRO_PRICE}. Cancel any time.`, button: { label: `Get Pro, ${PRO_PRICE}`, url: `${b.url}/upgrade` }, unsubscribe: off }],
     last: ["Still tracking Google Maps rankings?", { title: "Still tracking Google Maps rankings?", body: "If something got in the way, reply and tell us. We read every email.\n\nOr pick up where you left off: your scans are still there.", button: { label: `Open ${b.name}`, url: b.url }, unsubscribe: off }],
   };
   const [subject, o] = T[kind];
