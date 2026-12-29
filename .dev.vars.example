@@ -65,6 +65,9 @@ HEATMAPSEO_HOSTED=false
 
 # Optional: count sign-ups in Google Analytics. Never counts on localhost.
 # GOOGLE_ANALYTICS_ID=G-XXXXXXXXXX
+# Hosted acquisition analytics only. Set these on the hosted Worker, not on a self-host.
+# POSTHOG_PROJECT_TOKEN=
+# POSTHOG_HOST=
 
 # Optional: a marketing site on another origin that may check sign-in, sign out and open the chat.
 # SITE_ORIGINS=https://example.com,https://www.example.com

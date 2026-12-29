@@ -47,6 +47,17 @@ export function startAnalytics(id: string, { returning = false, onBlocked }: { r
   if (address !== window.location.href) window.history.replaceState(null, "", address);
   const from = returning ? "" : cleanAddress(document.referrer);
   Object.defineProperty(document, "referrer", { configurable: true, get: () => from });
+  if (!returning && location.origin === "https://app.heatmapseo.com" && location.pathname === "/sign-up") {
+    try {
+      const entry = new URLSearchParams({ event: "$pageview", path: "/sign-up", ref: from ? new URL(from).hostname : "" });
+      const params = new URL(address).searchParams;
+      for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
+        const value = params.get(key);
+        if (value) entry.set(key, value.slice(0, 80));
+      }
+      navigator.sendBeacon("/api/acquisition", entry);
+    } catch { /* Blocking analytics must never interrupt sign-up. */ }
+  }
   const layer = (window.dataLayer ??= []);
   window.gtag = function () {
     // gtag.js only reads `arguments` objects, not arrays.

@@ -8,7 +8,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy policy</h1>
-      <p>Last updated December 15, 2026.</p>
+      <p>Last updated December 29, 2026.</p>
       <p>
         HeatmapSEO is run by Bold Slate LLC (&ldquo;we&rdquo;). This page explains what we collect when you use heatmapseo.com and app.heatmapseo.com, and what we do with it.
       </p>
@@ -21,6 +21,9 @@ export default function PrivacyPage() {
         <li>Billing: payments are handled by Stripe. We keep your plan and Stripe customer ID, never your card number.</li>
         <li>
           Site visits: Google Analytics counts visits to heatmapseo.com and our sign-up page. It records the pages you open, the site that sent you, your device and rough location, and whether you made an account. It uses cookies, except in the EEA (which includes the EU), the UK and Switzerland. It does not run inside your workspace, client portals or share links.
+        </li>
+        <li>
+          On our public website and during sign-up, PostHog helps us see which visits lead to new accounts. We use a 30-minute cookie to connect page views, sign-up clicks and new accounts. We send the public page, referring domain, campaign tags, recognized AI browser, sign-up method and an internal account ID. We skip PostHog in the EEA, UK and Switzerland and when your browser sends Do Not Track or Global Privacy Control. We do not record your screen or track activity in workspaces, client portals or share links.
         </li>
         <li>Basic technical logs (IP address, browser, errors) to keep the service secure and working.</li>
       </ul>
@@ -39,6 +42,7 @@ export default function PrivacyPage() {
         <li>Cloudflare (hosting, database and email sending)</li>
         <li>DataForSEO (search data for your scans, sent with your key or ours)</li>
         <li>Google (sign-in, place lookups and Google Analytics)</li>
+        <li>PostHog (website and sign-up analytics)</li>
         <li>Stripe (payments)</li>
       </ul>
       <p>Share links you create are public to anyone who has the link. You can delete them at any time.</p>

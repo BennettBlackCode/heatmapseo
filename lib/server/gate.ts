@@ -228,6 +228,7 @@ export function gate(request: Request, sitePassword: string): Door | Response {
     });
   }
 
+  if (path === "/api/acquisition" && request.method === "POST") return "auth";
   if (AUTH_PATHS.test(path)) return "auth";
 
   if (!hasSessionCookie(request)) {

@@ -20,7 +20,7 @@
  */
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, getOAuthState } from "better-auth/api";
 import { organization } from "better-auth/plugins/organization";
 import type { D1 } from "./d1";
 import { brandOf, emailSender, invitation, resetPassword, verifyEmail, type EmailEnv } from "./email";
@@ -36,6 +36,7 @@ export interface AuthEnv extends EmailEnv {
   SITE_ORIGINS?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  onSignup?: (request: Request, userId: string, method: "email" | "google") => void;
 }
 
 /** Hosts sessions are issued on, besides BETTER_AUTH_URL's. */
@@ -110,6 +111,30 @@ export function authOptions(db: D1, env: AuthEnv) {
       },
     },
     socialProviders: googleEnabled(env) ? { google: { clientId: env.GOOGLE_CLIENT_ID!.trim(), clientSecret: env.GOOGLE_CLIENT_SECRET!.trim(), prompt: "select_account" as const } } : {},
+    databaseHooks: {
+      user: {
+        create: {
+          async after(user: { id: string }, ctx: { request?: Request; body?: { callbackURL?: string } } | null) {
+            if (!env.onSignup || !ctx?.request) return;
+            try {
+              const path = new URL(ctx.request.url).pathname;
+              if (path === "/api/auth/sign-up/email") {
+                const target = new URL(ctx.body?.callbackURL || "/", ctx.request.url);
+                if (!target.pathname.startsWith("/accept-invite/")) env.onSignup(ctx.request, user.id, "email");
+              } else if (path === "/api/auth/callback/google") {
+                // Only public Google signups request this return destination. Invitations do not.
+                const state = await getOAuthState();
+                if (state?.newUserURL && new URL(state.newUserURL, ctx.request.url).pathname === "/sign-up/done") {
+                  env.onSignup(ctx.request, user.id, "google");
+                }
+              }
+            } catch {
+              console.warn("[analytics] Skipped signup measurement");
+            }
+          },
+        },
+      },
+    },
     account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
     session: { expiresIn: 30 * 24 * 3600, updateAge: 24 * 3600 },
     rateLimit: { enabled: true, window: 60, max: 60 },

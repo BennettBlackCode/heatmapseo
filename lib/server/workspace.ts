@@ -85,7 +85,9 @@ export async function getAuth(): Promise<Auth | null> {
   const db = await getAuthDb();
   if (!db) return null;
   const { authFor } = await import("./auth");
-  return authFor(db, appEnv());
+  const env = appEnv();
+  if (envOnly("POSTHOG_PROJECT_TOKEN")) env.onSignup = (await import("./posthog")).recordSignup;
+  return authFor(db, env);
 }
 
 /** "Continue with Google" is offered when the server has Google's keys. */
