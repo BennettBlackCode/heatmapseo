@@ -80,7 +80,7 @@ interface DfsInfo {
   services?: unknown[] | null;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 export const coord = (n: number) => +n.toFixed(7);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** "2026-12-01 02:21:49 +00:00" → ms. */
