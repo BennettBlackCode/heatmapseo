@@ -46,7 +46,7 @@ export interface ActionPlan {
 }
 
 const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"] as const;
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 const f1 = (n: number) => n.toFixed(1);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const int = (n: number) => Math.round(n).toLocaleString("en-US");

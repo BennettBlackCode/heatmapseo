@@ -22,14 +22,16 @@ export function parseSources(v: unknown): ScanSource[] {
   return list.length ? SOURCES.filter((s) => list.includes(s)) : ["maps"];
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 /** Is this listing the business we're scanning for? IDs first, then name + location. */
 export function isTarget(place: Place, business: Business) {
   if (place.key === business.id) return true;
   if (place.placeId && business.placeId) return place.placeId === business.placeId;
   if (place.cid && business.cid) return place.cid === business.cid;
-  if (norm(place.name) !== norm(business.name)) return false;
+  const name = norm(place.name);
+  // Symbol-only names normalise to "": never a match.
+  if (!name || name !== norm(business.name)) return false;
   return place.lat == null || place.lng == null || distanceKm({ lat: place.lat, lng: place.lng }, business) < 1.5;
 }
 

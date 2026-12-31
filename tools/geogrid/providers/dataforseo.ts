@@ -89,7 +89,7 @@ function openFrom(status?: string | null): boolean | null {
   return null;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 export function placeFromItem(item: DfsItem): Place {
   const name = item.title ?? "Unknown";

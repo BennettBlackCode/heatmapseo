@@ -127,13 +127,13 @@ export function refOf(p: { name: string; placeId?: string; cid?: string; lat?: n
   return { name: p.name, placeId: p.placeId, cid: p.cid, lat: p.lat, lng: p.lng, address: p.address ?? undefined };
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 /** The same listing? Ids first, then the name. */
 export function sameListing(a: BusinessRef, b: BusinessRef) {
   if (a.placeId && b.placeId) return a.placeId === b.placeId;
   if (a.cid && b.cid) return a.cid === b.cid;
-  return norm(a.name) === norm(b.name);
+  return !!norm(a.name) && norm(a.name) === norm(b.name);
 }
 
 export function isAuditLike(v: unknown): v is Audit {

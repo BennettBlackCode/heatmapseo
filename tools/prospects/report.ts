@@ -80,7 +80,7 @@ export interface ProspectReport {
 }
 
 const WEIGHTS = { maps: 40, top3: 20, reputation: 20, profile: 20 } as const;
-const norm = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 const placeKey = (p: Place) => p.placeId || (p.cid ? `cid:${p.cid}` : `n:${norm(p.name)}`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const int = (n: number) => Math.round(n).toLocaleString("en-US");
